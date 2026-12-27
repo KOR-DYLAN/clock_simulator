@@ -1,6 +1,6 @@
 # 빌드
 
-먼저 [환경을 구성](setup.md)합니다. 명령은 저장소 루트에서 실행합니다. `<칩>`은 `SAMA7G5`나 `STM32MP25`이고, 대소문자를 구분하지 않습니다.
+먼저 [환경을 구성](setup.md)한다. 명령은 저장소 루트에서 실행한다. `<칩>`은 `SAMA7G5`나 `STM32MP25`이고, 대소문자를 구분하지 않는다.
 
 | 만들 것 | Linux, MSYS2 셸 | Windows PowerShell |
 |---|---|---|
@@ -26,11 +26,11 @@ CMAKE_FLAGS="-DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=x86_64 \
   -DCMAKE_C_COMPILER=x86_64-linux-gnu-gcc" scripts/build-lib.sh      # ARM64 PC에서 x64
 ```
 
-CPU를 바꿔 빌드할 때는 먼저 결과를 복사해 두고 `scripts/build-lib.sh --clean`을 실행합니다.
+CPU를 바꿔 빌드할 때는 먼저 결과를 복사해 두고 `scripts/build-lib.sh --clean`을 실행한다.
 
 ## Windows
 
-일반 PowerShell에서 실행합니다. 컴파일러와 SDK는 스크립트가 찾습니다.
+일반 PowerShell에서 실행한다. 컴파일러와 SDK는 스크립트가 찾는다.
 
 ```powershell
 .\scripts\build-lib.ps1                         # 모든 칩의 DLL: build\lib\dist\lib
@@ -40,9 +40,9 @@ CPU를 바꿔 빌드할 때는 먼저 결과를 복사해 두고 `scripts/build-
 .\scripts\build-lib.ps1 -Toolchain clang-sdk    # 컴파일러 고르기
 ```
 
-- **`build\lib\dist`에는 마지막 실행의 결과만 남습니다.** 여러 CPU용을 만들 때는 실행할 때마다 복사합니다.
-- 스크립트 실행이 막히면 `powershell -ExecutionPolicy Bypass -File scripts\build-lib.ps1`로 실행합니다.
-- 대상 CPU의 개발자 프롬프트에서 실행하면 그 환경을 그대로 씁니다.
+- **`build\lib\dist`에는 마지막 실행의 결과만 남는다.** 여러 CPU용을 만들 때는 실행할 때마다 복사한다.
+- 스크립트 실행이 막히면 `powershell -ExecutionPolicy Bypass -File scripts\build-lib.ps1`로 실행한다.
+- 대상 CPU의 개발자 프롬프트에서 실행하면 그 환경을 그대로 쓴다.
 
 ### `-Toolchain`
 
@@ -56,27 +56,27 @@ CPU를 바꿔 빌드할 때는 먼저 결과를 복사해 두고 `scripts/build-
 | 만드는 것 | DLL, 도구 | DLL, 도구 | DLL만 | DLL, 도구 |
 | `-Arch` | x64, arm64, x86 | x64, arm64, x86 | x64, arm64 | x64, arm64, x86 |
 
-`clang-sdk`에는 Visual C++의 C 런타임이 없어 DLL에 필요한 만큼만 `clk_sim/winsdk/`가 대신합니다. 만들어진 DLL은 Windows에 들어 있는 UCRT와 `KERNEL32.dll`만 씁니다. `clk_sim/`이나 `host/`에서 새로운 C 함수를 쓰면 이 빌드에서만 선언이나 심볼이 없다는 오류가 날 수 있으며, 그때는 `clk_sim/winsdk/`에 추가합니다.
+`clang-sdk`에는 Visual C++의 C 런타임이 없어 DLL에 필요한 만큼만 `clk_sim/winsdk/`가 대신한다. 만들어진 DLL은 Windows에 들어 있는 UCRT와 `KERNEL32.dll`만 쓴다. `clk_sim/`이나 `host/`에서 새로운 C 함수를 쓰면 이 빌드에서만 선언이나 심볼이 없다는 오류가 날 수 있으며, 그때는 `clk_sim/winsdk/`에 추가한다.
 
 ## 결과를 clockcfg에 넣기
 
-[clockcfg](https://github.com/KOR-DYLAN/clockcfg) 저장소의 `prebuilt/lib/<OS>-<CPU>/`에 복사합니다. 명령은 그 저장소의 `document/guide/new-chip.md`에 있습니다.
+[clockcfg](https://github.com/KOR-DYLAN/clockcfg) 저장소의 `prebuilt/lib/<OS>-<CPU>/`에 복사한다. 명령은 그 저장소의 `document/guide/new-chip.md`에 있다.
 
 ## 디버깅용 빌드
 
-공유 라이브러리에는 내부 함수 이름(심볼)을 남기지 않습니다. 필요하면 `BUILD_TYPE=Debug`(Linux)나 `-BuildType Debug`(Windows)로 빌드합니다.
+공유 라이브러리에는 내부 함수 이름(심볼)을 남기지 않는다. 필요하면 `BUILD_TYPE=Debug`(Linux)나 `-BuildType Debug`(Windows)로 빌드한다.
 
 ## CMake를 직접 실행하기
 
-`clang`과 `msvc`는 대상 아키텍처의 개발자 프롬프트에서 실행합니다.
+`clang`과 `msvc`는 대상 아키텍처의 개발자 프롬프트에서 실행한다.
 
 ```powershell
 cmake -G Ninja -DCMAKE_C_COMPILER=clang -DCLOCK_TARGET=<칩> -S . -B build\<칩>    # MSVC는 clang 대신 cl
 cmake --build build\<칩>
 ```
 
-clang의 기본 타깃과 다른 아키텍처로 빌드하려면 `-DCMAKE_C_COMPILER_TARGET=x86_64-pc-windows-msvc`처럼 지정합니다.
-`clang-cl.exe`는 지원하지 않습니다.
+clang의 기본 타깃과 다른 아키텍처로 빌드하려면 `-DCMAKE_C_COMPILER_TARGET=x86_64-pc-windows-msvc`처럼 지정한다.
+`clang-cl.exe`는 지원하지 않는다.
 
 ## CMake 옵션
 

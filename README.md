@@ -1,12 +1,12 @@
 # clock-simulator
 
-칩의 클럭 드라이버(`ckc`)와 리셋 드라이버(`rst`), 그리고 같은 드라이버를 PC에서 RAM 레지스터로 실행하는 시뮬레이션 라이브러리(`clk_sim`)와 도구입니다. 라이브러리는 [clockcfg](https://github.com/KOR-DYLAN/clockcfg)가 씁니다.
+칩의 클럭 드라이버(`ckc`)와 리셋 드라이버(`rst`), 그리고 같은 드라이버를 PC에서 RAM 레지스터로 실행하는 시뮬레이션 라이브러리(`clk_sim`)와 도구다. 라이브러리는 [clockcfg](https://github.com/KOR-DYLAN/clockcfg)가 쓴다.
 
-드라이버는 C99와 표준 헤더(`stdint.h`, `stdbool.h`, `stddef.h`, `errno.h`)만 사용하며 OS에 의존하지 않습니다.
+드라이버는 C99와 표준 헤더(`stdint.h`, `stdbool.h`, `stddef.h`, `errno.h`)만 사용하며 OS에 의존하지 않는다.
 
 ## 빠른 시작
 
-[환경을 구성](document/setup.md)한 뒤 실행합니다.
+[환경을 구성](document/setup.md)한 뒤 실행한다.
 
 ```sh
 make test TARGET=STM32MP25    # Linux, MSYS2 셸: 빌드와 테스트
@@ -39,16 +39,16 @@ make lib                      # 모든 칩의 라이브러리: build/lib/dist/li
 | `tests/` | 시뮬레이션에서 실행하는 회귀 테스트 | | O |
 | `spec/` | 데이터 시트에서 옮긴 칩셋별 클럭·리셋 정보와 MISRA C 규칙(YAML) | | |
 
-보드 빌드에는 `include/`와 `drivers/`만 필요합니다. PC에서만 쓰는 코드는 `drivers/`에 넣지 않습니다.
+보드 빌드에는 `include/`와 `drivers/`만 필요하다. PC에서만 쓰는 코드는 `drivers/`에 넣지 않는다.
 
 ## 지원 칩
 
 | 칩 | 데이터 시트 | 상태 |
 | --- | --- | --- |
-| SAMA7G5 | DS60001765A | 시뮬레이션에서만 확인했고 보드에서는 실행하지 않았습니다. |
-| STM32MP25 (STM32MP23/25) | RM0457 Rev 5 | 시뮬레이션에서만 확인했고 보드에서는 실행하지 않았습니다. |
+| SAMA7G5 | DS60001765A | 시뮬레이션에서만 확인했고 보드에서는 실행하지 않았다. |
+| STM32MP25 (STM32MP23/25) | RM0457 Rev 5 | 시뮬레이션에서만 확인했고 보드에서는 실행하지 않았다. |
 
-데이터 시트의 설명이 서로 다른 곳과 드라이버가 따른 값은 `spec/<칩셋>/*.yaml`의 `doubts`에 있습니다.
+데이터 시트의 설명이 서로 다른 곳과 드라이버가 따른 값은 `spec/<칩셋>/*.yaml`의 `doubts`에 있다.
 
 ## 도구
 
@@ -57,10 +57,10 @@ ckc-clkcfg --path system --node <노드>,125MHz   # 해당 주파수를 만드�
 ckc-summary --data <설정>.json                    # 설정을 적용한 클럭 트리 출력
 ```
 
-`ckc-clkcfg --help`는 노드 목록도 보여 줍니다. JSON 예제는 `tools/ckc-summary/examples/<칩셋>/`에 있고,
-빌드하면 프로그램 옆에 복사됩니다. 잘못된 JSON은 줄 번호와 함께 거부하고, 노드나 레지스터 항목에 모르는
-키가 있으면 경고를 출력합니다.
+`ckc-clkcfg --help`는 노드 목록도 보여 준다. JSON 예제는 `tools/ckc-summary/examples/<칩셋>/`에 있고,
+빌드하면 프로그램 옆에 복사된다. 잘못된 JSON은 줄 번호와 함께 거부하고, 노드나 레지스터 항목에 모르는
+키가 있으면 경고를 출력한다.
 
 ## 라이선스
 
-BSD 3-Clause 라이선스를 따릅니다. 전문은 [LICENSE](LICENSE)에 있습니다.
+BSD 3-Clause 라이선스를 따른다. 전문은 [LICENSE](LICENSE)에 있다.
