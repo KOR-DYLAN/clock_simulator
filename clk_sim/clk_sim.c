@@ -195,6 +195,14 @@ static void sim_init(void)
     clk_sim_unlock();
 }
 
+static void sim_reset(void)
+{
+    clk_sim_lock();
+    ckc_sim_reset();
+    ckc_init();
+    clk_sim_unlock();
+}
+
 static void sim_deinit(void)
 {
     /* The driver holds nothing that has to be given back. */
@@ -1164,6 +1172,7 @@ static const clk_sim_api_t g_api = {
     .get_rate_formula = sim_get_rate_formula,
     .get_sfr_base = sim_get_sfr_base,
     .read_sfr = sim_read_sfr,
+    .reset = sim_reset,
 };
 
 CLK_SIM_EXPORT const clk_sim_api_t *CLK_SIM_ENTRY_NAME(void);
