@@ -1,0 +1,70 @@
+# SPDX-License-Identifier: BSD-3-Clause
+#
+# SAMA7G5: resets, taken from the data sheet. See clock.yaml for the conventions.
+
+document: {title: "SAMA7G5 Series Data Sheet", number: DS60001765A, vendor: Microchip}
+
+blocks:
+  RSTC: {base: 0xE001D000, pid: 6, page: 294}       # reset controller
+
+# There is no reset bit per peripheral. Software can reset the whole chip, the external pin, the USB
+# PHYs and the DDR subsystem.
+
+write_key: {fields: [RSTC_CR.KEY, RSTC_MR.KEY], value: 0xA5, page: [791, 794]}
+
+write_protection:
+  mode: {register: SYSC_WPMR, address: 0xE001D0DC, enable_bit: 0}
+  status: {register: SYSC_WPSR, address: 0xE001D0E0}
+  protects: [RSTC_MR, SCKC_CR]                     # and SHDWC, RTC, RTT, GPBR registers
+  page: 741
+
+# Highest priority first. type: value of RSTC_SR.RSTTYP.
+sources:
+  - {name: general, cause: "power-on reset of the backup supply", type: 0}
+  - {name: backup, cause: "exit from Backup mode", type: 1}
+  - {name: xtal32k_fail, cause: "32.768 kHz crystal failure", type: 7, enable: RSTC_MR.SCKSW}
+  - {name: watchdog, cause: "watchdog fault", type: 2, enable: WDT_MR.WDRSTEN}
+  - {name: software, cause: "RSTC_CR.PROCRST", type: 3}
+  - {name: user, cause: "NRST pin low", type: 4, enable: RSTC_MR.URSTEN}
+  # Resets the processor only, not part of the priority list.
+  - {name: ulp2, cause: "entry to ULP mode 2", type: 8, enable: CKGR_MOR.ULP2}
+
+status:
+  cause: {field: RSTC_SR.RSTTYP, note: "first reset since the last read of RSTC_SR"}
+  busy: RSTC_SR.SRCMP
+  pin_level: RSTC_SR.NRSTL
+  pin_event: {field: RSTC_SR.URSTS, clear: read}
+  page: 792
+
+software_resets:
+  processor:
+    field: RSTC_CR.PROCRST                          # processor and all peripherals
+    duration: "3 MD_SLCK cycles"
+  external:
+    field: RSTC_CR.EXTRST                           # NRST_OUT pin
+    duration: "2^(ERSTL + 1) MD_SLCK cycles"
+    length: RSTC_MR.ERSTL
+  rules:
+    - "Do not write RSTC_CR while RSTC_SR.SRCMP is 1: the write has no effect."
+  page: [786, 791]
+
+user_reset:
+  enable: RSTC_MR.URSTEN
+  asynchronous: RSTC_MR.URSTASYNC
+  interrupt: RSTC_MR.URSTIEN
+  page: [787, 794]
+
+# asserted: bit value that holds the block in reset.
+block_resets:
+  DDR: {register: RSTC_GRSTR, bit: 0, asserted: 0, asserted_after_reset: true}
+  DDR_PHY: {register: RSTC_GRSTR, bit: 2, asserted: 0, asserted_after_reset: true}
+  USB1: {register: RSTC_GRSTR, bit: 4, asserted: 1, asserted_after_reset: true}
+  USB2: {register: RSTC_GRSTR, bit: 5, asserted: 1, asserted_after_reset: true}
+  USB3: {register: RSTC_GRSTR, bit: 6, asserted: 1, asserted_after_reset: true}
+
+doubts:
+  - {topic: "Polarity of RSTC_GRSTR.USB_RSTx", page: 796,
+     says: "0 is POR_DISABLED, 1 is POR_ENABLED",
+     used: "1 holds the PHY in reset; check on a board"}
+  - {topic: "Bit names in RSTC_GRSTR", page: [783, 796], says: "text: USBRSTx, DDRRST",
+     used: "register page: USB_RSTx, DDR_RST"}

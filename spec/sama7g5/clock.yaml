@@ -1,0 +1,373 @@
+# SPDX-License-Identifier: BSD-3-Clause
+#
+# SAMA7G5: clock tree, taken from the data sheet.
+#
+# Frequencies are in MHz unless a key ends in _khz. page: page of the data sheet (PDF page = printed
+# page). REG.FIELD names are defined in registers.yaml. Value tables are {register value: meaning}.
+# null: the data sheet gives no value.
+
+document: {title: "SAMA7G5 Series Data Sheet", number: DS60001765A, vendor: Microchip}
+
+blocks:
+  PMC: {base: 0xE0018000, pid: 10, page: 294}       # power management controller: all clocks
+  SCKC: {base: 0xE001D050, page: 294}               # slow clock controller
+
+oscillators:
+  SLOW_RC:
+    freq_khz: {min: 29, typ: 32, max: 35}
+    always_on: true
+    page: 945
+  XTAL32K:
+    freq_khz: 32.768
+    enabled_after_reset: true
+    fail_monitor: {enable: CKGR_MOR.XT32KFME, status: PMC_SR.XT32KERR}
+    page: 945
+  MAIN_RC:
+    freq: 12
+    tolerance_percent: 5
+    startup_us: 15
+    enable: CKGR_MOR.MOSCRCEN
+    ready: PMC_SR.MOSCRCS
+    enabled_after_reset: true
+    page: 946
+  MAIN_XTAL:
+    freq: {min: 12, max: 48}
+    typ: 24
+    startup_ms: 10
+    enable: CKGR_MOR.MOSCXTEN
+    startup: {field: CKGR_MOR.MOSCXTST, unit: "8 MD_SLCK cycles"}
+    ready: PMC_SR.MOSCXTS
+    fail_monitor: {enable: CKGR_MOR.CFDEN, status: PMC_SR.CFDEV, switch_main: CKGR_MOR.AUTOMAINSW,
+                   switch_cpu: CKGR_MOR.AUTOCPUSW}
+    # Tells the USB PHY PLL which crystal is fitted.
+    freq_select: {field: PMC_XTALF.XTALF, values: {0: 16, 2: 20, 3: 24, 5: 32}}
+    page: [946, 985, 3021]
+
+# Every write to CKGR_MOR needs KEY = 0x37 in the same write.
+main_oscillator_key: {field: CKGR_MOR.KEY, value: 0x37, page: 977}
+
+source_muxes:
+  MD_SLCK: {parents: [SLOW_RC], page: 945}          # fixed
+  TD_SLCK:
+    field: SCKC_CR.TD_OSCSEL
+    parents: {0: SLOW_RC, 1: XTAL32K}
+    settle: "5 slow clock cycles"
+    page: 942
+  MAINCK:
+    field: CKGR_MOR.MOSCSEL
+    parents: {0: MAIN_RC, 1: MAIN_XTAL}
+    ready: PMC_SR.MOSCSELS
+    glitch_free: true
+    page: [947, 977]
+
+main_frequency_counter:
+  source: {field: CKGR_MCFR.CCSS, values: {0: MAIN_RC, 1: MAIN_XTAL}}
+  start: CKGR_MCFR.RCMEAS
+  ready: CKGR_MCFR.MAINFRDY
+  result: CKGR_MCFR.MAINF                           # cycles in 16 MD_SLCK periods
+  page: 947
+
+#
+# PLLs. The seven PLLs are the same cell and share one register window: PMC_PLL_UPDT.ID selects the
+# PLL, and writing 1 to PMC_PLL_UPDT.UPDATE copies the window to it.
+#
+pll_model:
+  formula:
+    core: "fref * (MUL + 1 + FRACR / 2^22)"
+    pmc: "core / (DIVPMC + 1)"
+    io: "core / (DIVIO + 1)"
+  select: PMC_PLL_UPDT.ID
+  update: PMC_PLL_UPDT.UPDATE
+  startup: {field: PMC_PLL_UPDT.STUPTIM, unit: "MD_SLCK cycles"}
+  fields:
+    mul: PMC_PLL_CTRL1.MUL
+    frac: PMC_PLL_CTRL1.FRACR
+    div_pmc: PMC_PLL_CTRL0.DIVPMC
+    div_io: PMC_PLL_CTRL0.DIVIO
+    enable: PMC_PLL_CTRL0.ENPLL
+    enable_pmc: PMC_PLL_CTRL0.ENPLLCK
+    enable_io: PMC_PLL_CTRL0.ENIOPLLCK
+    enable_lock: PMC_PLL_CTRL0.ENLOCK
+    analog: PMC_PLL_ACR
+  analog_value: 0x00070010                          # recommended PMC_PLL_ACR value
+  lock: "PMC_PLL_ISR0 bit ID"
+  unlock: "PMC_PLL_ISR0 bit 16 + ID"
+  limits: {fref: {min: 10, max: 50}, core: {min: 600, max: 1200}, startup_us: 50}
+  spread_spectrum:
+    enable: PMC_PLL_SSR.ENSPREAD
+    step: PMC_PLL_SSR.STEP
+    nstep: PMC_PLL_SSR.NSTEP
+    range: "FRACR - 64 * STEP * NSTEP .. FRACR"
+    rules:
+      - "Turn on only while the PLL is locked."
+      - "Before a frequency change turn it off and wait 2 * NSTEP reference clock cycles."
+  enable_sequence:
+    - "PMC_PLL_UPDT: ID = n, STUPTIM, UPDATE = 0"
+    - "PMC_PLL_ACR = analog_value"
+    - "PMC_PLL_CTRL1: MUL, FRACR"
+    - "PMC_PLL_UPDT: UPDATE = 1, same ID"
+    - "PMC_PLL_CTRL0: ENLOCK = 1, ENPLL = 1, DIVPMC, DIVIO, ENPLLCK, ENIOPLLCK"
+    - "PMC_PLL_UPDT: UPDATE = 1, same ID"
+    - "poll the lock bit in PMC_PLL_ISR0"
+  disable_sequence:
+    - "move everything that runs from the PLL to another source"
+    - "PMC_PLL_UPDT: ID = n, UPDATE = 0"
+    - "PMC_PLL_CTRL0: ENPLLCK = 0, ENIOPLLCK = 0, ENPLL stays 1"
+    - "PMC_PLL_UPDT: UPDATE = 1, same ID"
+    - "PMC_PLL_CTRL0: ENPLL = 0"
+    - "PMC_PLL_UPDT: UPDATE = 1, same ID"
+  rules:
+    - "STUPTIM can be written only while all PLLs are off."
+    - "UPDATE is ignored if ID differs from the ID of the first step."
+  page: [948, 949, 950, 951, 975]
+
+plls:                                               # max: highest PMC output
+  CPUPLL: {id: 0, parent: MAINCK, max: 1000}
+  SYSPLL: {id: 1, parent: MAINCK, max: 416}
+  DDRPLL: {id: 2, parent: MAINCK, max: 533}
+  IMGPLL: {id: 3, parent: MAINCK, max: 266}
+  BAUDPLL: {id: 4, parent: MAINCK, max: 208}
+  AUDIOPLL: {id: 5, parent: MAIN_XTAL, max: 200, io_output: {pin: AUDIOCLK, max: 100}}
+  ETHPLL: {id: 6, parent: MAIN_XTAL, max: 125}
+
+#
+# CPU and bus clocks
+#
+divider_tables:
+  PRES: {0: 1, 1: 2, 2: 4, 3: 8, 4: 16, 5: 32, 6: 64, 7: 3}
+  MDIV: {0: 1, 1: 2, 2: 4, 3: 3, 4: 5}
+
+cpu_clocks:
+  FCLK:
+    mux: {field: PMC_CPU_CKR.CSS, parents: {0: MD_SLCK, 1: MAINCK, 2: CPUPLL, 3: SYSPLL}}
+    divider: {field: PMC_CPU_CKR.PRES, table: PRES}
+    ready: PMC_SR.MCKRDY
+    page: 980
+  CPU_CLK:
+    parent: FCLK
+    scaler: {field: PMC_CPU_RATIO.RATIO, formula: "FCLK * (RATIO + 1) / 16"}
+    max: {"VDDCPU >= 1.22 V": 1000, "VDDCPU >= 1.12 V": 800, "VDDCPU >= 1.03 V": 600}
+    page: [982, 2983]
+  MCK0:
+    parent: FCLK
+    divider: {field: PMC_CPU_CKR.MDIV, table: MDIV}
+    max: 200
+    ready: PMC_SR.MCKRDY
+    page: [980, 2983]
+
+cpu_clock_rules:
+  - "Change only one of CSS, PRES and MDIV in a write, then wait for PMC_SR.MCKRDY."
+  - "To a faster clock: MDIV, then PRES, then CSS."
+  - "To a slower clock: CSS, then PRES, then MDIV."
+  - "Use a timeout: if the new source is dead, MCKRDY never comes and only a reset helps."
+
+# MCK1..MCK4 share PMC_MCR. Read: write ID with CMD = 0, then read. Write: CMD = 1 with all fields.
+bus_clock_access: {register: PMC_MCR, index: ID, write: CMD, enable: EN, ready: PMC_SR.MCKXRDY,
+                   divider: {field: PMC_MCR.DIV, table: PRES}, mux: PMC_MCR.CSS, page: 983}
+
+bus_clocks:
+  MCK1: {id: 1, parents: [MD_SLCK, MAINCK, MCK0, SYSPLL], max: 200}
+  MCK2: {id: 2, parents: [DDRPLL], max: 533, fixed: true}
+  MCK3: {id: 3, parents: [MD_SLCK, MAINCK, MCK0, SYSPLL, DDRPLL, IMGPLL], max: 266}
+  MCK4: {id: 4, parents: [MD_SLCK, MAINCK, MCK0, SYSPLL], max: 400}
+
+# Used by PMC_MCR.CSS, PMC_PCR.GCLKCSS and PMC_PCKx.CSS. Not every user accepts every source.
+css_values: {0: MD_SLCK, 1: TD_SLCK, 2: MAINCK, 3: MCK0, 5: SYSPLL, 6: DDRPLL, 7: IMGPLL,
+             8: BAUDPLL, 9: AUDIOPLL, 10: ETHPLL}
+
+programmable_clocks:                                # PCK0..PCK7, to the PCKx pins
+  count: 8
+  mux: {field: PMC_PCKx.CSS, table: css_values}
+  divider: {field: PMC_PCKx.PRES, formula: "PRES + 1", max: 256}
+  enable: "PMC_SCER bit 8 + x"
+  disable: "PMC_SCDR bit 8 + x"
+  status: "PMC_SCSR bit 8 + x"
+  ready: "PMC_SR bit 8 + x"
+  rules:
+    - "The mux is not glitch free: turn the clock off before changing CSS or PRES."
+  page: 986
+
+mck0_monitor:
+  interrupt: CKGR_MOR.BMCKIC
+  reset: CKGR_MOR.BMCKRST
+  limits: PMC_MCKLIM
+  rule: "MCK0 must be at least 3 times MAIN_RC."
+  page: 960
+
+#
+# Peripherals. All of them share PMC_PCR. Read: write PID with CMD = 0, then read. Write: CMD = 1
+# with all fields.
+#
+peripheral_access:
+  register: PMC_PCR
+  index: PID
+  write: CMD
+  bus: {enable: EN, status: "PMC_CSR[pid / 32] bit pid % 32"}
+  generic: {enable: GCLKEN, mux: GCLKCSS, divider: "GCLKDIV + 1", divider_max: 256,
+            status: "PMC_GCSR[pid / 32] bit pid % 32", ready: PMC_SR.GCLKRDY}
+  rules:
+    - "Change GCLKCSS and GCLKDIV only while the peripheral is off."
+  page: 997
+
+# Bus clock with an on/off control in the PMC. PIOA is the control of all PIO ports (page 736).
+peripheral_clocks:
+  PIOA: {pid: 11, parent: MCK0, page: 92}
+  SFR: {pid: 19, parent: MCK1, page: 92}
+  HSMC: {pid: 21, parent: MCK1, page: 93}
+  XDMAC0: {pid: 22, parent: MCK1, page: 93}
+  XDMAC1: {pid: 23, parent: MCK1, page: 93}
+  XDMAC2: {pid: 24, parent: MCK1, page: 93}
+  ACC: {pid: 25, parent: MCK1, page: 93}
+  AES: {pid: 27, parent: MCK1, page: 93}
+  TZAESBASC: {pid: 28, parent: MCK1, page: 93}
+  ASRC: {pid: 30, parent: MCK1, page: 93}
+  CPKCC: {pid: 32, parent: MCK0, page: 93}
+  CSI: {pid: 33, parent: MCK3, page: 93}
+  CSI2DC: {pid: 34, parent: MCK3, page: 94}
+  EIC: {pid: 37, parent: MCK1, page: 94}
+  FLEXCOM0: {pid: 38, parent: MCK1, page: 94}
+  FLEXCOM1: {pid: 39, parent: MCK1, page: 94}
+  FLEXCOM2: {pid: 40, parent: MCK1, page: 94}
+  FLEXCOM3: {pid: 41, parent: MCK1, page: 94}
+  FLEXCOM4: {pid: 42, parent: MCK1, page: 94}
+  FLEXCOM5: {pid: 43, parent: MCK1, page: 94}
+  FLEXCOM6: {pid: 44, parent: MCK1, page: 94}
+  FLEXCOM7: {pid: 45, parent: MCK1, page: 94}
+  FLEXCOM8: {pid: 46, parent: MCK1, page: 94}
+  FLEXCOM9: {pid: 47, parent: MCK1, page: 94}
+  FLEXCOM10: {pid: 48, parent: MCK1, page: 94}
+  FLEXCOM11: {pid: 49, parent: MCK1, page: 94}
+  GMAC0: {pid: 51, parent: MCK1, page: 94}
+  GMAC1: {pid: 52, parent: MCK1, page: 94}
+  ICM: {pid: 55, parent: MCK1, page: 95}
+  ISC: {pid: 56, parent: MCK3, page: 95}
+  I2SMCC0: {pid: 57, parent: MCK1, page: 95}
+  I2SMCC1: {pid: 58, parent: MCK1, page: 95}
+  MCAN0: {pid: 61, parent: MCK1, page: 95}
+  MCAN1: {pid: 62, parent: MCK1, page: 95}
+  MCAN2: {pid: 63, parent: MCK1, page: 95}
+  MCAN3: {pid: 64, parent: MCK1, page: 95}
+  MCAN4: {pid: 65, parent: MCK1, page: 95}
+  MCAN5: {pid: 66, parent: MCK1, page: 95}
+  PDMC0: {pid: 68, parent: MCK1, page: 95}
+  PDMC1: {pid: 69, parent: MCK1, page: 95}
+  PIT64B0: {pid: 70, parent: MCK1, page: 95}
+  PIT64B1: {pid: 71, parent: MCK1, page: 95}
+  PIT64B2: {pid: 72, parent: MCK1, page: 95}
+  PIT64B3: {pid: 73, parent: MCK1, page: 95}
+  PIT64B4: {pid: 74, parent: MCK1, page: 96}
+  PIT64B5: {pid: 75, parent: MCK1, page: 96}
+  PWM: {pid: 77, parent: MCK1, page: 96}
+  QSPI0: {pid: 78, parent: MCK1, page: 96}
+  QSPI1: {pid: 79, parent: MCK1, page: 96}
+  SDMMC0: {pid: 80, parent: MCK1, page: 96}
+  SDMMC1: {pid: 81, parent: MCK1, page: 96}
+  SDMMC2: {pid: 82, parent: MCK1, page: 96}
+  SHA: {pid: 83, parent: MCK1, page: 96}
+  SPDIFRX: {pid: 84, parent: MCK1, page: 96}
+  SPDIFTX: {pid: 85, parent: MCK1, page: 96}
+  SSC0: {pid: 86, parent: MCK1, page: 96}
+  SSC1: {pid: 87, parent: MCK1, page: 96}
+  TC0_CH0: {pid: 88, parent: MCK1, page: 96}
+  TC0_CH1: {pid: 89, parent: MCK1, page: 97}
+  TC0_CH2: {pid: 90, parent: MCK1, page: 97}
+  TC1_CH0: {pid: 91, parent: MCK1, page: 97}
+  TC1_CH1: {pid: 92, parent: MCK1, page: 97}
+  TC1_CH2: {pid: 93, parent: MCK1, page: 97}
+  TCPCA: {pid: 94, parent: MCK1, page: 97}
+  TCPCB: {pid: 95, parent: MCK1, page: 97}
+  TDES: {pid: 96, parent: MCK1, page: 97}
+  TRNG: {pid: 97, parent: MCK1, page: 97}
+  TZAESB: {pid: 98, parent: MCK1, page: 97}
+  UDPHSA: {pid: 104, parent: MCK1, page: 98}
+  UDPHSB: {pid: 105, parent: MCK1, page: 98}
+  UHPHS: {pid: 106, parent: MCK1, page: 98}
+
+# Generic clock. max: MCK1/3 means a third of the MCK1 frequency. parents: the PLLs that the
+# peripheral table allows; PMC_PCR also lists MD_SLCK, TD_SLCK, MAINCK and MCK0.
+generic_clocks:
+  ADC: {pid: 26, max: 100, parents: [SYSPLL, BAUDPLL, AUDIOPLL], page: 93}
+  ARM: {pid: 29, max: 50, parents: [SYSPLL, DDRPLL, AUDIOPLL], page: 93}
+  ASRC: {pid: 30, max: 200, parents: [SYSPLL, AUDIOPLL], page: 93}
+  CSI: {pid: 33, max: 27, parents: [SYSPLL, IMGPLL], page: 93}
+  FLEXCOM0: {pid: 38, max: MCK1/3, parents: [SYSPLL, BAUDPLL], page: 94}
+  FLEXCOM1: {pid: 39, max: MCK1/3, parents: [SYSPLL, BAUDPLL], page: 94}
+  FLEXCOM2: {pid: 40, max: MCK1/3, parents: [SYSPLL, BAUDPLL], page: 94}
+  FLEXCOM3: {pid: 41, max: MCK1/3, parents: [SYSPLL, BAUDPLL], page: 94}
+  FLEXCOM4: {pid: 42, max: MCK1/3, parents: [SYSPLL, BAUDPLL], page: 94}
+  FLEXCOM5: {pid: 43, max: MCK1/3, parents: [SYSPLL, BAUDPLL], page: 94}
+  FLEXCOM6: {pid: 44, max: MCK1/3, parents: [SYSPLL, BAUDPLL], page: 94}
+  FLEXCOM7: {pid: 45, max: MCK1/3, parents: [SYSPLL, BAUDPLL], page: 94}
+  FLEXCOM8: {pid: 46, max: MCK1/3, parents: [SYSPLL, BAUDPLL], page: 94}
+  FLEXCOM9: {pid: 47, max: MCK1/3, parents: [SYSPLL, BAUDPLL], page: 94}
+  FLEXCOM10: {pid: 48, max: MCK1/3, parents: [SYSPLL, BAUDPLL], page: 94}
+  FLEXCOM11: {pid: 49, max: MCK1/3, parents: [SYSPLL, BAUDPLL], page: 94}
+  GMAC0: {pid: 51, max: 125, parents: [ETHPLL], page: 94}
+  GMAC1: {pid: 52, max: 50, parents: [ETHPLL], page: 94}
+  GMAC0_TSU: {pid: 53, max: 200, parents: [AUDIOPLL, ETHPLL], page: 94}
+  GMAC1_TSU: {pid: 54, max: 200, parents: [AUDIOPLL, ETHPLL], page: 94}
+  I2SMCC0: {pid: 57, max: 100, parents: [SYSPLL, AUDIOPLL], page: 95}
+  I2SMCC1: {pid: 58, max: 100, parents: [SYSPLL, AUDIOPLL], page: 95}
+  MCAN0: {pid: 61, max: 80, parents: [SYSPLL, BAUDPLL], page: 95}
+  MCAN1: {pid: 62, max: 80, parents: [SYSPLL, BAUDPLL], page: 95}
+  MCAN2: {pid: 63, max: 80, parents: [SYSPLL, BAUDPLL], page: 95}
+  MCAN3: {pid: 64, max: 80, parents: [SYSPLL, BAUDPLL], page: 95}
+  MCAN4: {pid: 65, max: 80, parents: [SYSPLL, BAUDPLL], page: 95}
+  MCAN5: {pid: 66, max: 80, parents: [SYSPLL, BAUDPLL], page: 95}
+  PDMC0: {pid: 68, max: 50, parents: [SYSPLL, AUDIOPLL], page: 95}
+  PDMC1: {pid: 69, max: 50, parents: [SYSPLL, AUDIOPLL], page: 95}
+  PIT64B0: {pid: 70, max: MCK1/3, parents: [SYSPLL, IMGPLL, BAUDPLL, AUDIOPLL, ETHPLL], page: 95}
+  PIT64B1: {pid: 71, max: MCK1/3, parents: [SYSPLL, IMGPLL, BAUDPLL, AUDIOPLL, ETHPLL], page: 95}
+  PIT64B2: {pid: 72, max: MCK1/3, parents: [SYSPLL, IMGPLL, BAUDPLL, AUDIOPLL, ETHPLL], page: 95}
+  PIT64B3: {pid: 73, max: MCK1/3, parents: [SYSPLL, IMGPLL, BAUDPLL, AUDIOPLL, ETHPLL], page: 95}
+  PIT64B4: {pid: 74, max: MCK1/3, parents: [SYSPLL, IMGPLL, BAUDPLL, AUDIOPLL, ETHPLL], page: 96}
+  PIT64B5: {pid: 75, max: MCK1/3, parents: [SYSPLL, IMGPLL, BAUDPLL, AUDIOPLL, ETHPLL], page: 96}
+  QSPI0: {pid: 78, max: 200, parents: [SYSPLL, BAUDPLL], page: 96}
+  QSPI1: {pid: 79, max: 200, parents: [SYSPLL, BAUDPLL], page: 96}
+  SDMMC0: {pid: 80, max: 208, parents: [SYSPLL, IMGPLL, BAUDPLL, ETHPLL], page: 96}
+  SDMMC1: {pid: 81, max: 208, parents: [SYSPLL, IMGPLL, BAUDPLL, ETHPLL], page: 96}
+  SDMMC2: {pid: 82, max: 208, parents: [SYSPLL, IMGPLL, BAUDPLL, ETHPLL], page: 96}
+  SPDIFRX: {pid: 84, max: 150, parents: [SYSPLL, AUDIOPLL], page: 96}
+  SPDIFTX: {pid: 85, max: 25, parents: [SYSPLL, AUDIOPLL], page: 96}
+  TC0_CH0: {pid: 88, max: MCK1/3, parents: [SYSPLL, IMGPLL, BAUDPLL, AUDIOPLL, ETHPLL], page: 96}
+  TC1_CH0: {pid: 91, max: MCK1/3, parents: [SYSPLL, IMGPLL, BAUDPLL, AUDIOPLL, ETHPLL], page: 97}
+  TCPCA: {pid: 94, max: null, parents: [MD_SLCK, TD_SLCK], page: 97}
+  TCPCB: {pid: 95, max: null, parents: [MD_SLCK, TD_SLCK], page: 97}
+# TCPCA and TCPCB have no bit in PMC_GCSR and no limit in the table.
+
+# Peripherals whose bus clock always runs, by bus clock.
+always_on:
+  MCK0: [DWDT, SCKC, SHDWC, RSTC, RTC, RTT, CHIPID, PMC, SECUMOD, SECURAM, SFRBU, OTPC]
+  MCK1: [ARM, MATRIX, TZC]
+  MCK2: [DDR3PHY, UDDRC]
+
+#
+# Places where the data sheet disagrees with itself. "used" is what this file follows.
+#
+doubts:
+  - {topic: "Slow RC frequency", page: [939, 945], says: "chapter 33 describes 64 kHz divided by 2",
+     used: "32 kHz typical (chapter 34 and the electrical tables)"}
+  - {topic: "PLL core range", page: [948, 3023, 3040, 3041],
+     says: "text: 600 to 1200 MHz; electrical table 74-53: 600 to 1000 MHz",
+     used: "1200 MHz; the start-up of DDRPLL at 533 MHz and CPUPLL at 570 MHz needs it"}
+  - {topic: "PLL input range", page: [948], says: "text says 12 to 50 MHz",
+     used: "10 to 50 MHz (electrical table)"}
+  - {topic: "Main crystal range", page: [943, 3021], says: "feature list: 12 to 50 MHz",
+     used: "12 to 48 MHz (electrical table 74-49)"}
+  - {topic: "PLL names in PMC_PLL_UPDT.ID", page: [976], says: "PLLA, UTMI, AUDIO, LVDS, PLLADIV2",
+     used: "table 34-1 (CPUPLL to ETHPLL)"}
+  - {topic: "Number of PCK outputs", page: [952, 986], says: "text says six, elsewhere three",
+     used: "8, as in the registers"}
+  - {topic: "MATRIX, PID 60", page: [96, 1003],
+     says: "PMC_CSR1 has a bit for it, the peripheral table has no PMC control",
+     used: "always on"}
+  - {topic: "Return of TD_SLCK to the slow RC", page: [940, 945],
+     says: "chapter 34: only by removing VDDBU; chapter 33: write TD_OSCSEL = 0",
+     used: "nothing; do not depend on it"}
+  - {topic: "Reset value of SCKC_CR", page: 942, says: "0x00000001, but bit 0 is reserved",
+     used: "0x00000001, TD_OSCSEL = 0"}
+  - {topic: "ADC bus clock, PID 26", page: [93], says: "no bus clock, only a generic clock",
+     used: "the generic clock must run before a register access"}
+  - {topic: "Clock that MDIV divides", page: [953, 980],
+     says: "a note says MCK0 = CPU_CLK / MDIV, so MCK0 would follow PMC_CPU_RATIO",
+     used: "FCLK / MDIV, as in the block diagram"}

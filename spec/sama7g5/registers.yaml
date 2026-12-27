@@ -1,0 +1,716 @@
+# SPDX-License-Identifier: BSD-3-Clause
+#
+# SAMA7G5: clock and reset registers (PMC, RSTC, SCKC).
+#
+# reset: null means that the data sheet gives no reset value (write-only or undefined).
+# Bits that are not listed are reserved. SYSC write protection is in reset.yaml.
+
+document: {title: "SAMA7G5 Series Data Sheet", number: DS60001765A, vendor: Microchip}
+
+pmc:
+  base: 0xE0018000
+
+pmc_registers:
+  PMC_SCER:
+    offset: 0x000
+    reset: null
+    page: 968
+    access: WO
+    fields:
+      PCK7: {bits: 15, access: WO}
+      PCK6: {bits: 14, access: WO}
+      PCK5: {bits: 13, access: WO}
+      PCK4: {bits: 12, access: WO}
+      PCK3: {bits: 11, access: WO}
+      PCK2: {bits: 10, access: WO}
+      PCK1: {bits: 9, access: WO}
+      PCK0: {bits: 8, access: WO}
+
+  PMC_SCDR:
+    offset: 0x004
+    reset: null
+    page: 969
+    access: WO
+    fields:
+      PCK7: {bits: 15, access: WO}
+      PCK6: {bits: 14, access: WO}
+      PCK5: {bits: 13, access: WO}
+      PCK4: {bits: 12, access: WO}
+      PCK3: {bits: 11, access: WO}
+      PCK2: {bits: 10, access: WO}
+      PCK1: {bits: 9, access: WO}
+      PCK0: {bits: 8, access: WO}
+
+  PMC_SCSR:
+    offset: 0x008
+    reset: 0x00000001
+    page: 970
+    access: RO
+    fields:
+      PCK7: {bits: 15, access: RO}
+      PCK6: {bits: 14, access: RO}
+      PCK5: {bits: 13, access: RO}
+      PCK4: {bits: 12, access: RO}
+      PCK3: {bits: 11, access: RO}
+      PCK2: {bits: 10, access: RO}
+      PCK1: {bits: 9, access: RO}
+      PCK0: {bits: 8, access: RO}
+
+  PMC_PLL_CTRL0:
+    offset: 0x00C
+    reset: 0x00000000
+    page: 971
+    access: RW
+    fields:
+      ENLOCK: {bits: 31, access: RW}
+      ENIOPLLCK: {bits: 30, access: RW}
+      ENPLLCK: {bits: 29, access: RW}
+      ENPLL: {bits: 28, access: RW}
+      DIVIO: {bits: "19:12", access: RW}
+      DIVPMC: {bits: "7:0", access: RW}
+
+  PMC_PLL_CTRL1:
+    offset: 0x010
+    reset: 0x00000000
+    page: 973
+    access: RW
+    fields:
+      MUL: {bits: "31:24", access: RW}
+      FRACR: {bits: "21:0", access: RW}
+
+  PMC_PLL_SSR:
+    offset: 0x014
+    reset: 0x00000000
+    page: 974
+    access: RW
+    fields:
+      ENSPREAD: {bits: 28, access: RW}
+      NSTEP: {bits: "23:16", access: RW}
+      STEP: {bits: "15:0", access: RW}
+
+  PMC_PLL_ACR:
+    offset: 0x018
+    reset: 0x00000030
+    page: 975
+    access: RW
+    fields:
+      LOOP_FILTER: {bits: "29:24", access: RW}
+      LOCK_THR: {bits: "18:16", access: RW}
+      CONTROL: {bits: "11:0", access: RW}
+
+  PMC_PLL_UPDT:
+    offset: 0x01C
+    reset: 0x00030000
+    page: 976
+    access: RW
+    fields:
+      STUPTIM: {bits: "21:16", access: RW}
+      UPDATE: {bits: 8, access: RW}
+      ID: {bits: "3:0", access: RW}
+
+  CKGR_MOR:
+    offset: 0x020
+    reset: 0x00000008
+    page: 977
+    access: RW
+    fields:
+      AUTOCPUSW: {bits: 30, access: RW}
+      AUTOMAINSW: {bits: 29, access: RW}
+      BMCKIC: {bits: 28, access: RW}
+      BMCKRST: {bits: 27, access: RW}
+      XT32KFME: {bits: 26, access: RW}
+      CFDEN: {bits: 25, access: RW}
+      MOSCSEL: {bits: 24, access: RW}
+      KEY: {bits: "23:16", access: WO}
+      MOSCXTST: {bits: "15:8", access: RW}
+      ULP2: {bits: 7, access: WO}
+      MOSCRCEN: {bits: 3, access: RW}
+      ULP1: {bits: 2, access: WO}
+      MOSCXTEN: {bits: 0, access: RW}
+
+  CKGR_MCFR:
+    offset: 0x024
+    reset: 0x00000000
+    page: 979
+    access: RW
+    fields:
+      CCSS: {bits: 24, access: RW}
+      RCMEAS: {bits: 20, access: RW}
+      MAINFRDY: {bits: 16, access: RW}
+      MAINF: {bits: "15:0", access: RW}
+
+  PMC_CPU_CKR:
+    offset: 0x028
+    reset: 0x00000001
+    page: 980
+    access: RW
+    fields:
+      MDIV: {bits: "10:8", access: RW}
+      PRES: {bits: "6:4", access: RW}
+      CSS: {bits: "1:0", access: RW}
+
+  PMC_CPU_RATIO:
+    offset: 0x02C
+    reset: 0x0000000F
+    page: 982
+    access: RW
+    fields:
+      RATIO: {bits: "3:0", access: RW}
+
+  PMC_MCR:
+    offset: 0x030
+    reset: 0x00000000
+    page: 983
+    access: RW
+    fields:
+      EN: {bits: 28, access: RW}
+      CSS: {bits: "20:16", access: RW}
+      DIV: {bits: "10:8", access: RW}
+      CMD: {bits: 7, access: RW}
+      ID: {bits: "3:0", access: RW}
+
+  PMC_XTALF:
+    offset: 0x034
+    reset: 0x00000007
+    page: 985
+    access: RW
+    fields:
+      XTALF: {bits: "2:0", access: RW}
+
+  PMC_PCKx:
+    offset: 0x040
+    reset: 0x00000000
+    page: 986
+    array: {index: x, first: 0, last: 7, stride: 0x04}
+    access: RW
+    fields:
+      PRES: {bits: "15:8", access: RW}
+      CSS: {bits: "4:0", access: RW}
+
+  PMC_IER:
+    offset: 0x060
+    reset: null
+    page: 987
+    access: WO
+    fields:
+      MCKXRDY: {bits: 26, access: WO}
+      PLL_INT: {bits: 25, access: WO}
+      MCKMON: {bits: 23, access: WO}
+      XT32KERR: {bits: 21, access: WO}
+      CFDEV: {bits: 18, access: WO}
+      MOSCRCS: {bits: 17, access: WO}
+      MOSCSELS: {bits: 16, access: WO}
+      PCKRDY7: {bits: 15, access: WO}
+      PCKRDY6: {bits: 14, access: WO}
+      PCKRDY5: {bits: 13, access: WO}
+      PCKRDY4: {bits: 12, access: WO}
+      PCKRDY3: {bits: 11, access: WO}
+      PCKRDY2: {bits: 10, access: WO}
+      PCKRDY1: {bits: 9, access: WO}
+      PCKRDY0: {bits: 8, access: WO}
+      MCKRDY: {bits: 3, access: WO}
+      MOSCXTS: {bits: 0, access: WO}
+
+  PMC_IDR:
+    offset: 0x064
+    reset: null
+    page: 988
+    access: WO
+    fields:
+      MCKXRDY: {bits: 26, access: WO}
+      PLL_INT: {bits: 25, access: WO}
+      MCKMON: {bits: 23, access: WO}
+      XT32KERR: {bits: 21, access: WO}
+      CFDEV: {bits: 18, access: WO}
+      MOSCRCS: {bits: 17, access: WO}
+      MOSCSELS: {bits: 16, access: WO}
+      PCKRDY7: {bits: 15, access: WO}
+      PCKRDY6: {bits: 14, access: WO}
+      PCKRDY5: {bits: 13, access: WO}
+      PCKRDY4: {bits: 12, access: WO}
+      PCKRDY3: {bits: 11, access: WO}
+      PCKRDY2: {bits: 10, access: WO}
+      PCKRDY1: {bits: 9, access: WO}
+      PCKRDY0: {bits: 8, access: WO}
+      MCKRDY: {bits: 3, access: WO}
+      MOSCXTS: {bits: 0, access: WO}
+
+  PMC_SR:
+    offset: 0x068
+    reset: 0x00030008
+    page: 989
+    access: RO
+    fields:
+      MCKXRDY: {bits: 26, access: RO}
+      PLL_INT: {bits: 25, access: RO}
+      GCLKRDY: {bits: 24, access: RO}
+      MCKMON: {bits: 23, access: RO}
+      XT32KERR: {bits: 21, access: RO}
+      FOS: {bits: 20, access: RO}
+      CFDS: {bits: 19, access: RO}
+      CFDEV: {bits: 18, access: RO}
+      MOSCRCS: {bits: 17, access: RO}
+      MOSCSELS: {bits: 16, access: RO}
+      PCKRDY7: {bits: 15, access: RO}
+      PCKRDY6: {bits: 14, access: RO}
+      PCKRDY5: {bits: 13, access: RO}
+      PCKRDY4: {bits: 12, access: RO}
+      PCKRDY3: {bits: 11, access: RO}
+      PCKRDY2: {bits: 10, access: RO}
+      PCKRDY1: {bits: 9, access: RO}
+      PCKRDY0: {bits: 8, access: RO}
+      OSCSELS: {bits: 7, access: RO}
+      MCKRDY: {bits: 3, access: RO}
+      MOSCXTS: {bits: 0, access: RO}
+
+  PMC_IMR:
+    offset: 0x06C
+    reset: 0x00000000
+    page: 991
+    access: RO
+    fields:
+      MCKXRDY: {bits: 26, access: RO}
+      PLL_INT: {bits: 25, access: WO}
+      MCKMON: {bits: 23, access: RO}
+      XT32KERR: {bits: 21, access: RO}
+      CFDEV: {bits: 18, access: RO}
+      MOSCRCS: {bits: 17, access: RO}
+      MOSCSELS: {bits: 16, access: RO}
+      PCKRDY7: {bits: 15, access: RO}
+      PCKRDY6: {bits: 14, access: RO}
+      PCKRDY5: {bits: 13, access: RO}
+      PCKRDY4: {bits: 12, access: RO}
+      PCKRDY3: {bits: 11, access: RO}
+      PCKRDY2: {bits: 10, access: RO}
+      PCKRDY1: {bits: 9, access: RO}
+      PCKRDY0: {bits: 8, access: RO}
+      MCKRDY: {bits: 3, access: RO}
+      MOSCXTS: {bits: 0, access: RO}
+
+  PMC_FSMR:
+    offset: 0x070
+    reset: 0x00000000
+    page: 992
+    access: RW
+    fields:
+      WLAN1: {bits: 25, access: RW}
+      WLAN0: {bits: 24, access: RW}
+      HSDHC: {bits: 19, access: RW}
+      USBAL: {bits: 18, access: RW}
+      RTCAL: {bits: 17, access: RW}
+      RTTAL: {bits: 16, access: RW}
+
+  PMC_WCR:
+    offset: 0x074
+    reset: 0x00000000
+    page: 993
+    access: RW
+    fields:
+      CMD: {bits: 24, access: RW}
+      WIP: {bits: 17, access: RW}
+      EN: {bits: 16, access: RW}
+      WKPIONB: {bits: "7:0", access: RW}
+
+  PMC_FOCR:
+    offset: 0x078
+    reset: null
+    page: 994
+    access: WO
+    fields:
+      FOCLR: {bits: 0, access: WO}
+
+  PMC_WPMR:
+    offset: 0x080
+    reset: 0x00000000
+    page: 995
+    access: RW
+    fields:
+      WPKEY: {bits: "31:8", access: WO}
+      WPITEN: {bits: 1, access: RW}
+      WPEN: {bits: 0, access: RW}
+
+  PMC_WPSR:
+    offset: 0x084
+    reset: 0x00000000
+    page: 996
+    access: RO
+    fields:
+      WPVSRC: {bits: "23:8", access: RO}
+      WPVS: {bits: 0, access: RO}
+
+  PMC_PCR:
+    offset: 0x088
+    reset: 0x00000000
+    page: 997
+    access: RW
+    fields:
+      CMD: {bits: 31, access: RW}
+      GCLKEN: {bits: 29, access: RW}
+      EN: {bits: 28, access: RW}
+      GCLKDIV: {bits: "27:20", access: RW}
+      MCKID: {bits: "19:16", access: RW}
+      GCLKCSS: {bits: "12:8", access: RW}
+      PID: {bits: "6:0", access: RW}
+
+  PMC_SLPWK_AIPR:
+    offset: 0x090
+    reset: null
+    page: 999
+    access: RO
+    fields:
+      AIP: {bits: 0, access: RO}
+
+  PMC_SLPWKCR:
+    offset: 0x094
+    reset: 0x00000000
+    page: 1000
+    access: RW
+    fields:
+      SLPWKSR: {bits: 28, access: RW}
+      ASR: {bits: 16, access: RW}
+      CMD: {bits: 12, access: RW}
+      PID: {bits: "6:0", access: RW}
+
+  PMC_MCKLIM:
+    offset: 0x09C
+    reset: 0x00000000
+    page: 1001
+    access: RW
+    fields:
+      MCK_HIGH_RES: {bits: "31:24", access: RW}
+      MCK_LOW_RES: {bits: "23:16", access: RW}
+      MCK_HIGH_IT: {bits: "15:8", access: RW}
+      MCK_LOW_IT: {bits: "7:0", access: RW}
+
+  PMC_CSR0:
+    offset: 0x0A0
+    reset: 0x00000000
+    page: 1002
+    access: RO
+    fields:
+      PID30: {bits: 30, access: RO}
+      PID28: {bits: 28, access: RO}
+      PID27: {bits: 27, access: RO}
+      PID25: {bits: 25, access: RO}
+      PID24: {bits: 24, access: RO}
+      PID23: {bits: 23, access: RO}
+      PID22: {bits: 22, access: RO}
+      PID21: {bits: 21, access: RO}
+      PID19: {bits: 19, access: RO}
+      PID11: {bits: 11, access: RO}
+
+  PMC_CSR1:
+    offset: 0x0A4
+    reset: 0x00000000
+    page: 1003
+    access: RO
+    fields:
+      PID63: {bits: 31, access: RO}
+      PID62: {bits: 30, access: RO}
+      PID61: {bits: 29, access: RO}
+      PID60: {bits: 28, access: RO}
+      PID58: {bits: 26, access: RO}
+      PID57: {bits: 25, access: RO}
+      PID56: {bits: 24, access: RO}
+      PID55: {bits: 23, access: RO}
+      PID52: {bits: 20, access: RO}
+      PID51: {bits: 19, access: RO}
+      PID49: {bits: 17, access: RO}
+      PID48: {bits: 16, access: RO}
+      PID47: {bits: 15, access: RO}
+      PID46: {bits: 14, access: RO}
+      PID45: {bits: 13, access: RO}
+      PID44: {bits: 12, access: RO}
+      PID43: {bits: 11, access: RO}
+      PID42: {bits: 10, access: RO}
+      PID41: {bits: 9, access: RO}
+      PID40: {bits: 8, access: RO}
+      PID39: {bits: 7, access: RO}
+      PID38: {bits: 6, access: RO}
+      PID37: {bits: 5, access: RO}
+      PID34: {bits: 2, access: RO}
+      PID33: {bits: 1, access: RO}
+      PID32: {bits: 0, access: RO}
+
+  PMC_CSR2:
+    offset: 0x0A8
+    reset: 0x00000000
+    page: 1004
+    access: RO
+    fields:
+      PID95: {bits: 31, access: RO}
+      PID94: {bits: 30, access: RO}
+      PID93: {bits: 29, access: RO}
+      PID92: {bits: 28, access: RO}
+      PID91: {bits: 27, access: RO}
+      PID90: {bits: 26, access: RO}
+      PID89: {bits: 25, access: RO}
+      PID88: {bits: 24, access: RO}
+      PID87: {bits: 23, access: RO}
+      PID86: {bits: 22, access: RO}
+      PID85: {bits: 21, access: RO}
+      PID84: {bits: 20, access: RO}
+      PID83: {bits: 19, access: RO}
+      PID82: {bits: 18, access: RO}
+      PID81: {bits: 17, access: RO}
+      PID80: {bits: 16, access: RO}
+      PID79: {bits: 15, access: RO}
+      PID78: {bits: 14, access: RO}
+      PID77: {bits: 13, access: RO}
+      PID75: {bits: 11, access: RO}
+      PID74: {bits: 10, access: RO}
+      PID73: {bits: 9, access: RO}
+      PID72: {bits: 8, access: RO}
+      PID71: {bits: 7, access: RO}
+      PID70: {bits: 6, access: RO}
+      PID69: {bits: 5, access: RO}
+      PID68: {bits: 4, access: RO}
+      PID66: {bits: 2, access: RO}
+      PID65: {bits: 1, access: RO}
+      PID64: {bits: 0, access: RO}
+
+  PMC_CSR3:
+    offset: 0x0AC
+    reset: 0x00000000
+    page: 1005
+    access: RO
+    fields:
+      PID106: {bits: 10, access: RO}
+      PID105: {bits: 9, access: RO}
+      PID104: {bits: 8, access: RO}
+      PID98: {bits: 2, access: RO}
+      PID97: {bits: 1, access: RO}
+      PID96: {bits: 0, access: RO}
+
+  PMC_GCSR0:
+    offset: 0x0C0
+    reset: 0x00000000
+    page: 1006
+    access: RO
+    fields:
+      GPID30: {bits: 30, access: RO}
+      GPID29: {bits: 29, access: RO}
+      GPID26: {bits: 26, access: RO}
+
+  PMC_GCSR1:
+    offset: 0x0C4
+    reset: 0x00000000
+    page: 1007
+    access: RO
+    fields:
+      GPID63: {bits: 31, access: RO}
+      GPID62: {bits: 30, access: RO}
+      GPID61: {bits: 29, access: RO}
+      GPID58: {bits: 26, access: RO}
+      GPID57: {bits: 25, access: RO}
+      GPID54: {bits: 22, access: RO}
+      GPID53: {bits: 21, access: RO}
+      GPID52: {bits: 20, access: RO}
+      GPID51: {bits: 19, access: RO}
+      GPID49: {bits: 17, access: RO}
+      GPID48: {bits: 16, access: RO}
+      GPID47: {bits: 15, access: RO}
+      GPID46: {bits: 14, access: RO}
+      GPID45: {bits: 13, access: RO}
+      GPID44: {bits: 12, access: RO}
+      GPID43: {bits: 11, access: RO}
+      GPID42: {bits: 10, access: RO}
+      GPID41: {bits: 9, access: RO}
+      GPID40: {bits: 8, access: RO}
+      GPID39: {bits: 7, access: RO}
+      GPID38: {bits: 6, access: RO}
+      GPID33: {bits: 1, access: RO}
+
+  PMC_GCSR2:
+    offset: 0x0C8
+    reset: 0x00000000
+    page: 1008
+    access: RO
+    fields:
+      GPID91: {bits: 27, access: RO}
+      GPID88: {bits: 24, access: RO}
+      GPID85: {bits: 21, access: RO}
+      GPID84: {bits: 20, access: RO}
+      GPID82: {bits: 18, access: RO}
+      GPID81: {bits: 17, access: RO}
+      GPID80: {bits: 16, access: RO}
+      GPID79: {bits: 15, access: RO}
+      GPID78: {bits: 14, access: RO}
+      GPID75: {bits: 11, access: RO}
+      GPID74: {bits: 10, access: RO}
+      GPID73: {bits: 9, access: RO}
+      GPID72: {bits: 8, access: RO}
+      GPID71: {bits: 7, access: RO}
+      GPID70: {bits: 6, access: RO}
+      GPID69: {bits: 5, access: RO}
+      GPID68: {bits: 4, access: RO}
+      GPID66: {bits: 2, access: RO}
+      GPID65: {bits: 1, access: RO}
+      GPID64: {bits: 0, access: RO}
+
+  PMC_PLL_IER:
+    offset: 0x0E0
+    reset: null
+    page: 1009
+    access: WO
+    fields:
+      UNLOCK6: {bits: 22, access: WO}
+      UNLOCK5: {bits: 21, access: WO}
+      UNLOCK4: {bits: 20, access: WO}
+      UNLOCK3: {bits: 19, access: WO}
+      UNLOCK2: {bits: 18, access: WO}
+      UNLOCK1: {bits: 17, access: WO}
+      UNLOCK0: {bits: 16, access: WO}
+      LOCK6: {bits: 6, access: WO}
+      LOCK5: {bits: 5, access: WO}
+      LOCK4: {bits: 4, access: WO}
+      LOCK3: {bits: 3, access: WO}
+      LOCK2: {bits: 2, access: WO}
+      LOCK1: {bits: 1, access: WO}
+      LOCK0: {bits: 0, access: WO}
+
+  PMC_PLL_IDR:
+    offset: 0x0E4
+    reset: null
+    page: 1010
+    access: WO
+    fields:
+      UNLOCK6: {bits: 22, access: WO}
+      UNLOCK5: {bits: 21, access: WO}
+      UNLOCK4: {bits: 20, access: WO}
+      UNLOCK3: {bits: 19, access: WO}
+      UNLOCK2: {bits: 18, access: WO}
+      UNLOCK1: {bits: 17, access: WO}
+      UNLOCK0: {bits: 16, access: WO}
+      LOCK6: {bits: 6, access: WO}
+      LOCK5: {bits: 5, access: WO}
+      LOCK4: {bits: 4, access: WO}
+      LOCK3: {bits: 3, access: WO}
+      LOCK2: {bits: 2, access: WO}
+      LOCK1: {bits: 1, access: WO}
+      LOCK0: {bits: 0, access: WO}
+
+  PMC_PLL_IMR:
+    offset: 0x0E8
+    reset: 0x00000000
+    page: 1011
+    access: RO
+    fields:
+      UNLOCK6: {bits: 22, access: RO}
+      UNLOCK5: {bits: 21, access: RO}
+      UNLOCK4: {bits: 20, access: RO}
+      UNLOCK3: {bits: 19, access: RO}
+      UNLOCK2: {bits: 18, access: RO}
+      UNLOCK1: {bits: 17, access: RO}
+      UNLOCK0: {bits: 16, access: RO}
+      LOCK6: {bits: 6, access: RO}
+      LOCK5: {bits: 5, access: RO}
+      LOCK4: {bits: 4, access: RO}
+      LOCK3: {bits: 3, access: RO}
+      LOCK2: {bits: 2, access: RO}
+      LOCK1: {bits: 1, access: RO}
+      LOCK0: {bits: 0, access: RO}
+
+  PMC_PLL_ISR0:
+    offset: 0x0EC
+    reset: 0x00000000
+    page: 1012
+    access: RO
+    fields:
+      UNLOCK6: {bits: 22, access: RO}
+      UNLOCK5: {bits: 21, access: RO}
+      UNLOCK4: {bits: 20, access: RO}
+      UNLOCK3: {bits: 19, access: RO}
+      UNLOCK2: {bits: 18, access: RO}
+      UNLOCK1: {bits: 17, access: RO}
+      UNLOCK0: {bits: 16, access: RO}
+      LOCK6: {bits: 6, access: RO}
+      LOCK5: {bits: 5, access: RO}
+      LOCK4: {bits: 4, access: RO}
+      LOCK3: {bits: 3, access: RO}
+      LOCK2: {bits: 2, access: RO}
+      LOCK1: {bits: 1, access: RO}
+      LOCK0: {bits: 0, access: RO}
+
+  PMC_PLL_ISR1:
+    offset: 0x0F0
+    reset: 0x00000000
+    page: 1013
+    access: RO
+    fields:
+      OVR6: {bits: 22, access: RO}
+      OVR5: {bits: 21, access: RO}
+      OVR4: {bits: 20, access: RO}
+      OVR3: {bits: 19, access: RO}
+      OVR2: {bits: 18, access: RO}
+      OVR1: {bits: 17, access: RO}
+      OVR0: {bits: 16, access: RO}
+      UDR6: {bits: 6, access: RO}
+      UDR5: {bits: 5, access: RO}
+      UDR4: {bits: 4, access: RO}
+      UDR3: {bits: 3, access: RO}
+      UDR2: {bits: 2, access: RO}
+      UDR1: {bits: 1, access: RO}
+      UDR0: {bits: 0, access: RO}
+
+rstc:
+  base: 0xE001D000
+
+rstc_registers:
+  RSTC_CR:
+    offset: 0x000
+    reset: null
+    page: 791
+    access: WO
+    fields:
+      KEY: {bits: "31:24", access: WO}
+      EXTRST: {bits: 3, access: WO}
+      PROCRST: {bits: 0, access: WO}
+
+  RSTC_SR:
+    offset: 0x004
+    reset: 0x00000000
+    page: 792
+    access: RO
+    fields:
+      SRCMP: {bits: 17, access: RO}
+      NRSTL: {bits: 16, access: RO}
+      RSTTYP: {bits: "11:8", access: RO}
+      URSTS: {bits: 0, access: RO}
+
+  RSTC_MR:
+    offset: 0x008
+    reset: 0x00000001
+    page: 794
+    access: RW
+    fields:
+      KEY: {bits: "31:24", access: WO}
+      ERSTL: {bits: "11:8", access: RW}
+      URSTIEN: {bits: 4, access: RW}
+      URSTASYNC: {bits: 2, access: RW}
+      SCKSW: {bits: 1, access: RW}
+      URSTEN: {bits: 0, access: RW}
+
+  RSTC_GRSTR:
+    offset: 0x0E4
+    reset: 0x00000070
+    page: 796
+    access: RW
+    fields:
+      USB_RST3: {bits: 6, access: RW}
+      USB_RST2: {bits: 5, access: RW}
+      USB_RST1: {bits: 4, access: RW}
+      DDR_PHY_RST: {bits: 2, access: RW}
+      DDR_RST: {bits: 0, access: RW}
+
+sckc:
+  base: 0xE001D050
+
+sckc_registers:
+  SCKC_CR:
+    offset: 0x000
+    reset: 0x00000001
+    page: 942
+    access: RW
+    fields:
+      TD_OSCSEL: {bits: 24, access: RW}
