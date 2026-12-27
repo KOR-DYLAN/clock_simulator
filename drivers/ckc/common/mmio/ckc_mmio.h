@@ -18,9 +18,12 @@ uintptr_t ckc_mmio_get_base(enum ckc_sfr_block_id block_id);
 /* Wait until (register & mask) == expected; -EBUSY when that never happens */
 int ckc_mmio_poll32(uintptr_t addr, uint32_t mask, uint32_t expected);
 
+/* CONFIG_MMIO_FENCE names a function of the build, for a compiler without this assembler. */
 static inline void ckc_mmio_fence(void)
 {
-#if defined(__aarch64__)
+#if defined(CONFIG_MMIO_FENCE)
+    CONFIG_MMIO_FENCE();
+#elif defined(__aarch64__)
     __asm__ volatile("dmb osh" ::: "memory");
 #elif defined(__arm__)
     __asm__ volatile("dmb" ::: "memory");

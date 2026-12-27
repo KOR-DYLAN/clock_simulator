@@ -111,6 +111,7 @@ STM32MP25처럼 클럭과 리셋 비트가 같은 레지스터에 있는 칩셋�
 | `CONFIG_NODE_NAMES` | 노드 이름과 `ckc_get_name()`, `rst_get_name()`을 포함. 구조체 배치가 달라지므로 모든 소스에 똑같이 정의해야 합니다. |
 | `CONFIG_MMIO_ACCESSORS` | 레지스터 접근을 `ckc_mmio_bus_read32()`와 `ckc_mmio_bus_write32()`로 바꿔, 외부에서 구현한 함수를 씁니다. 시뮬레이션에서만 사용합니다. |
 | `CONFIG_MMIO_READBACK` | 쓴 값을 다시 읽어 확인하고, 다르면 `-EIO` 반환 |
+| `CONFIG_MMIO_FENCE` | 메모리 배리어로 쓸 함수의 이름. GNU 인라인 어셈블러가 없는 컴파일러에서 정의합니다. MSVC 빌드는 CMake가 설정합니다. |
 | `CKC_DEFAULT_MMIO_PATH` | 레지스터를 보는 버스. 기본값은 칩셋의 `ckc_mmio_path.h`에 있음 |
 
 ## 빌드
@@ -127,22 +128,39 @@ make lib                   # 모든 칩의 공유 라이브러리: build/lib/dis
 
 `make help`가 나머지 변수를 보여 줍니다.
 
-### Windows: LLVM(clang) + Windows SDK
+### Windows: LLVM(clang) 또는 MSVC + Windows SDK
 
-필요한 것은 LLVM, CMake, Ninja, 그리고 Visual Studio Build Tools의 Windows SDK와 MSVC 라이브러리입니다.
-컴파일러는 `clang.exe`를 씁니다. `cl.exe`와 `clang-cl.exe`는 지원하지 않습니다.
+| 필요한 것 | clang | msvc |
+| --- | :-: | :-: |
+| Visual Studio 또는 Build Tools의 C++ 빌드 도구(대상 아키텍처용)와 Windows SDK | O | O |
+| CMake, Ninja (Visual Studio에 포함된 것도 됨) | O | O |
+| LLVM (`winget install LLVM.LLVM`) | O | |
+
+clang도 MSVC의 C 런타임 헤더와 라이브러리를 씁니다. Windows SDK에는 이것이 없으므로 LLVM과 SDK만으로는
+빌드할 수 없습니다.
 
 ```powershell
-.\scripts\build-lib.ps1          # 모든 칩의 DLL: build\lib\dist\lib
-.\scripts\build-lib.ps1 -Apps    # 도구도 함께: build\lib\dist\bin\<칩>
+.\scripts\build-lib.ps1                    # clang, 이 PC의 아키텍처. 모든 칩의 DLL: build\lib\dist\lib
+.\scripts\build-lib.ps1 -Toolchain msvc    # cl.exe
+.\scripts\build-lib.ps1 -Arch x64          # x64, arm64, x86
+.\scripts\build-lib.ps1 -Apps              # 도구도 함께: build\lib\dist\bin\<칩>
 ```
 
-CMake를 직접 실행할 때:
+일반 PowerShell에서 실행하면 됩니다. 스크립트가 Visual Studio, SDK, LLVM, CMake, Ninja를 찾아
+(`scripts/windows-env.ps1`) 빌드하는 동안만 환경 변수를 설정합니다. 대상 아키텍처의 개발자 프롬프트에서
+실행하면 그 환경을 그대로 씁니다. `build\lib\dist`에는 마지막 실행의 결과만 남습니다.
+
+실행 정책 때문에 막히면 `powershell -ExecutionPolicy Bypass -File scripts\build-lib.ps1`로 실행합니다.
+
+CMake를 직접 실행할 때는 대상 아키텍처의 개발자 프롬프트에서:
 
 ```powershell
-cmake -G Ninja -DCMAKE_C_COMPILER=clang -DCLOCK_TARGET=<칩> -S . -B build\<칩>
+cmake -G Ninja -DCMAKE_C_COMPILER=clang -DCLOCK_TARGET=<칩> -S . -B build\<칩>    # MSVC는 clang 대신 cl
 cmake --build build\<칩>
 ```
+
+clang의 기본 타깃과 다른 아키텍처로 빌드하려면 `-DCMAKE_C_COMPILER_TARGET=x86_64-pc-windows-msvc`처럼 지정합니다.
+`clang-cl.exe`는 지원하지 않습니다.
 
 Linux에서 MinGW-w64로 DLL을 만들려면 `scripts/build-lib.sh --windows`를 실행합니다.
 
@@ -157,7 +175,7 @@ Linux에서 MinGW-w64로 DLL을 만들려면 `scripts/build-lib.sh --windows`를
 | `CLOCK_NODE_NAMES` | ON | 노드 이름을 이미지에 포함 (`CLOCK_TOOLS`에 필요) |
 | `CLOCK_MMIO_READBACK` | OFF | 쓴 값을 다시 읽어 확인 |
 | `CLOCK_TESTS` | OFF | `tests/`의 회귀 테스트 (`CLOCK_SIMULATION` 필요) |
-| `CLOCK_SANITIZE_ADDRESS`, `CLOCK_STACK_USAGE` | OFF | ASan, 스택 사용량 출력 |
+| `CLOCK_SANITIZE_ADDRESS`, `CLOCK_STACK_USAGE` | OFF | ASan, 스택 사용량 출력(MSVC는 ASan만) |
 
 ## 도구
 

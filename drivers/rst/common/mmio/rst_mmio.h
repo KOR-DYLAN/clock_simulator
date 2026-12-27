@@ -15,9 +15,12 @@ extern const uintptr_t rst_mmio_base[RST_NUM_SFR_BLOCKS];
 /* Base address of a register block, or 0 for an unknown block */
 uintptr_t rst_mmio_get_base(enum rst_sfr_block_id block_id);
 
+/* CONFIG_MMIO_FENCE names a function of the build, for a compiler without this assembler. */
 static inline void rst_mmio_fence(void)
 {
-#if defined(__aarch64__)
+#if defined(CONFIG_MMIO_FENCE)
+    CONFIG_MMIO_FENCE();
+#elif defined(__aarch64__)
     __asm__ volatile("dmb osh" ::: "memory");
 #elif defined(__arm__)
     __asm__ volatile("dmb" ::: "memory");

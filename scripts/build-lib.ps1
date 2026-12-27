@@ -1,23 +1,31 @@
 # SPDX-License-Identifier: BSD-3-Clause
 #
-# Build the DLLs of clk_sim/ on Windows with LLVM (clang) and the Windows SDK.
+# Build the DLLs of clk_sim/ on Windows, with LLVM (clang) or MSVC (cl) and the Windows SDK.
 #
-# Needs in PATH: cmake, ninja, clang (not clang-cl). clang finds the Windows SDK and the MSVC
-# libraries of an installed Visual Studio (Build Tools) by itself.
+# Needs CMake, Ninja, Visual Studio or its Build Tools (C++ tools and Windows SDK) and, for clang,
+# LLVM. They need not be in PATH; see windows-env.ps1.
 #
 # Usage:
-#   .\scripts\build-lib.ps1
+#   .\scripts\build-lib.ps1                     # clang, for the architecture of this PC
+#   .\scripts\build-lib.ps1 -Toolchain msvc     # cl.exe
+#   .\scripts\build-lib.ps1 -Arch x64           # x64, arm64 or x86
 #   .\scripts\build-lib.ps1 -Targets @("<CHIP>")      # default: every chip in drivers\ckc
 #   .\scripts\build-lib.ps1 -BuildType Debug
 #   .\scripts\build-lib.ps1 -Apps               # also ckc-clkcfg, ckc-summary and sample, into dist\bin\<target>
 #   .\scripts\build-lib.ps1 -Clean
+#
+# build\lib\dist holds the result of the last run only.
 
 [CmdletBinding()]
 param(
+    [ValidateSet("clang", "msvc")]
+    [string]$Toolchain = "clang",
+    [ValidateSet("", "x64", "arm64", "x86")]
+    [string]$Arch = "",
     [string[]]$Targets = @(),
     [string]$BuildType = "MinSizeRel",
     [string]$Generator = "Ninja",
-    [string]$CCompiler = "clang",
+    [string]$CCompiler = "",        # path of another clang.exe or cl.exe
     [string[]]$CMakeFlags = @(),
     [switch]$Apps,
     [switch]$Clean
@@ -28,6 +36,8 @@ $ErrorActionPreference = "Stop"
 $RootDir = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 $Build   = Join-Path $RootDir "build\lib"
 $Dist    = Join-Path $Build "dist"
+
+. (Join-Path $PSScriptRoot "windows-env.ps1")
 
 if ($Targets.Count -eq 0) {
     $Targets = @(Get-ChildItem -Directory (Join-Path $RootDir "drivers\ckc") |
@@ -42,73 +52,100 @@ if ($Clean) {
     exit 0
 }
 
-# A Visual Studio generator would ignore CMAKE_C_COMPILER and use cl.exe.
-$tools = @("cmake", $CCompiler)
-if ($Generator -like "Ninja*") { $tools += "ninja" }
-foreach ($tool in $tools) {
-    if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) {
-        throw "$tool not found in PATH"
-    }
+# A Visual Studio generator would ignore CMAKE_C_COMPILER and the environment set here.
+if ($Generator -like "Visual Studio*") {
+    throw "Use a Ninja generator: -Toolchain has no effect on $Generator"
 }
+if (-not $Arch) { $Arch = Get-HostArch }
 
-if (Test-Path $Dist) {
-    Remove-Item -Recurse -Force $Dist
-}
-New-Item -ItemType Directory -Force -Path (Join-Path $Dist "include") | Out-Null
-New-Item -ItemType Directory -Force -Path (Join-Path $Dist "lib") | Out-Null
-Copy-Item (Join-Path $RootDir "clk_sim\include\clk_sim.h") (Join-Path $Dist "include\")
+function Invoke-Build {
+    Import-VcEnvironment $Arch
 
-foreach ($t in $Targets) {
-    $l = $t.ToLowerInvariant()
-    $tBuild = Join-Path $Build $t
+    $cmake = Find-CMake
+    if (-not $cmake) { throw "cmake not found" }
 
-    $cfgArgs = @("-G", $Generator, "-DCMAKE_C_COMPILER=$CCompiler")
-    if ($CMakeFlags.Count -gt 0) {
-        $cfgArgs += $CMakeFlags
+    $toolArgs = @("-G", $Generator)
+    if ($Generator -like "Ninja*") {
+        $ninja = Find-Ninja
+        if (-not $ninja) { throw "ninja not found" }
+        $toolArgs += "-DCMAKE_MAKE_PROGRAM=$ninja"
     }
-    $cfgArgs += @(
-        "-DCLOCK_TARGET=$t",
-        "-DCLOCK_SHARED_LIB=ON",
-        "-DCMAKE_BUILD_TYPE=$BuildType",
-        "-S", $RootDir,
-        "-B", $tBuild
-    )
 
-    & cmake @cfgArgs
-    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    $cc = $CCompiler
+    if ($Toolchain -eq "clang") {
+        if (-not $cc) { $cc = Find-Clang }
+        if (-not $cc) { throw "clang not found; install LLVM (winget install LLVM.LLVM)" }
+        $triple = @{ x64 = "x86_64"; arm64 = "aarch64"; x86 = "i686" }[$Arch] + "-pc-windows-msvc"
+        $toolArgs += "-DCMAKE_C_COMPILER_TARGET=$triple"
+    } elseif (-not $cc) {
+        $cc = (Get-Command cl.exe -CommandType Application | Select-Object -First 1).Source
+    }
+    $toolArgs += "-DCMAKE_C_COMPILER=$cc"
+    Write-Host "Compiler: $cc ($Toolchain, $Arch)"
 
-    $buildTarget = if ($Apps) { "all" } else { "clk_sim_$l" }
-    & cmake --build $tBuild --target $buildTarget --config $BuildType --parallel
-    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    if (Test-Path $Dist) {
+        Remove-Item -Recurse -Force $Dist
+    }
+    New-Item -ItemType Directory -Force -Path (Join-Path $Dist "include") | Out-Null
+    New-Item -ItemType Directory -Force -Path (Join-Path $Dist "lib") | Out-Null
+    Copy-Item (Join-Path $RootDir "clk_sim\include\clk_sim.h") (Join-Path $Dist "include\")
 
-    if ($Apps) {
-        $bin = Join-Path $Dist "bin\$t"
-        New-Item -ItemType Directory -Force -Path $bin | Out-Null
-        foreach ($app in @("ckc-clkcfg", "ckc-summary", "sample")) {
-            Copy-Item (Join-Path $tBuild "tools\$app\$app.exe") $bin
+    foreach ($t in $Targets) {
+        $l = $t.ToLowerInvariant()
+        # CMake cannot change the compiler of a build directory.
+        $tBuild = Join-Path $Build "$Toolchain-$Arch\$t"
+
+        $cfgArgs = $toolArgs + $CMakeFlags + @(
+            "-DCLOCK_TARGET=$t",
+            "-DCLOCK_SHARED_LIB=ON",
+            "-DCMAKE_BUILD_TYPE=$BuildType",
+            "-S", $RootDir,
+            "-B", $tBuild
+        )
+        & $cmake @cfgArgs
+        if ($LASTEXITCODE -ne 0) { throw "cmake failed to configure $t" }
+
+        $buildTarget = if ($Apps) { "all" } else { "clk_sim_$l" }
+        & $cmake --build $tBuild --target $buildTarget --config $BuildType --parallel
+        if ($LASTEXITCODE -ne 0) { throw "Build of $t failed" }
+
+        if ($Apps) {
+            $bin = Join-Path $Dist "bin\$t"
+            New-Item -ItemType Directory -Force -Path $bin | Out-Null
+            foreach ($app in @("ckc-clkcfg", "ckc-summary", "sample")) {
+                $exe = @("$app.exe", "$BuildType\$app.exe") |
+                    ForEach-Object { Join-Path $tBuild "tools\$app\$_" } |
+                    Where-Object { Test-Path $_ } | Select-Object -First 1
+                if (-not $exe) { throw "$app.exe not found for target $t" }
+                Copy-Item $exe $bin
+            }
+        }
+
+        # Ninja Multi-Config adds a directory for the build type.
+        foreach ($file in @("clk_sim_$l.dll", "clk_sim_$l.lib")) {
+            $built = @($file, "$BuildType\$file") |
+                ForEach-Object { Join-Path $tBuild "lib\$_" } |
+                Where-Object { Test-Path $_ } | Select-Object -First 1
+            if (-not $built) { throw "$file not found under $tBuild\lib" }
+            Copy-Item $built (Join-Path $Dist "lib\")
         }
     }
+}
 
-    $libOut = Join-Path $tBuild "lib"
-    $dllCandidates = @(
-        (Join-Path $libOut "clk_sim_$l.dll"),
-        (Join-Path $libOut "libclk_sim_$l.dll"),
-        (Join-Path $libOut "$BuildType\clk_sim_$l.dll")
-    )
-    $dll = $dllCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
-    if (-not $dll) {
-        throw "Built DLL not found for target $t under $libOut"
+# The script runs in the PowerShell of the user: put the environment back afterwards.
+$savedEnv = [Environment]::GetEnvironmentVariables()
+try {
+    Invoke-Build
+} finally {
+    foreach ($name in @([Environment]::GetEnvironmentVariables().Keys)) {
+        if (-not $savedEnv.Contains($name)) { [Environment]::SetEnvironmentVariable($name, $null) }
     }
-    Copy-Item $dll (Join-Path $Dist "lib\")
-
-    $impCandidates = @(
-        (Join-Path $libOut "clk_sim_$l.lib"),
-        (Join-Path $libOut "libclk_sim_$l.dll.a"),
-        (Join-Path $libOut "$BuildType\clk_sim_$l.lib")
-    )
-    $imp = $impCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
-    if ($imp) {
-        Copy-Item $imp (Join-Path $Dist "lib\")
+    # Only what changed: writing an empty value would delete the variable.
+    $newEnv = [Environment]::GetEnvironmentVariables()
+    foreach ($name in @($savedEnv.Keys)) {
+        if ($newEnv[$name] -cne $savedEnv[$name]) {
+            [Environment]::SetEnvironmentVariable($name, $savedEnv[$name])
+        }
     }
 }
 

@@ -11,10 +11,14 @@ set(CMAKE_C_STANDARD 99)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_C_EXTENSIONS OFF)
 
-# GCC, or Clang with its GNU command line. On Windows that is clang.exe with the Windows SDK;
-# neither cl.exe nor clang-cl.exe knows the flags and the inline assembler used here.
-if(NOT CMAKE_C_COMPILER_ID MATCHES "^(GNU|Clang|AppleClang)$" OR CMAKE_C_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
-    message(FATAL_ERROR "Use GCC or Clang (on Windows: -G Ninja -DCMAKE_C_COMPILER=clang), not ${CMAKE_C_COMPILER}")
+# GCC, Clang with its GNU command line (on Windows clang.exe with the Windows SDK), or MSVC (cl.exe).
+# clang-cl.exe is none of them: use clang.exe.
+if(CMAKE_C_COMPILER_ID STREQUAL "MSVC")
+    set(_msvc ON)
+elseif(CMAKE_C_COMPILER_ID MATCHES "^(GNU|Clang|AppleClang)$" AND NOT CMAKE_C_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
+    set(_msvc OFF)
+else()
+    message(FATAL_ERROR "Use GCC, Clang (on Windows clang, not clang-cl) or MSVC, not ${CMAKE_C_COMPILER}")
 endif()
 
 if(WIN32 AND NOT MINGW)
@@ -22,34 +26,50 @@ if(WIN32 AND NOT MINGW)
     add_compile_definitions(_CRT_SECURE_NO_WARNINGS)
 endif()
 
-add_compile_options(
-    -Wall
-    -Wextra
-    -Wpedantic
-    -Wcast-align
-    -Wcast-qual
-    -Wconversion
-    -Wdeclaration-after-statement
-    -Wformat=2
-    -Wmissing-prototypes
-    -Wold-style-definition
-    -Wpointer-arith
-    -Wredundant-decls
-    -Wshadow
-    -Wsign-conversion
-    -Wstrict-prototypes
-    -Wundef
-    -Wvla
-    -Wwrite-strings
-)
+if(_msvc)
+    # C4701 (maybe uninitialized) does not see that a value is only used when the call returned 0.
+    add_compile_options(/W4 /wd4701 /utf-8 /permissive-)
+    # cl.exe does not know the inline assembler of the drivers; they take this barrier instead.
+    add_compile_options(/FIintrin.h)
+    add_compile_definitions(CONFIG_MMIO_FENCE=_ReadWriteBarrier)
+else()
+    add_compile_options(
+        -Wall
+        -Wextra
+        -Wpedantic
+        -Wcast-align
+        -Wcast-qual
+        -Wconversion
+        -Wdeclaration-after-statement
+        -Wformat=2
+        -Wmissing-prototypes
+        -Wold-style-definition
+        -Wpointer-arith
+        -Wredundant-decls
+        -Wshadow
+        -Wsign-conversion
+        -Wstrict-prototypes
+        -Wundef
+        -Wvla
+        -Wwrite-strings
+    )
+endif()
 
 if(CLOCK_STACK_USAGE)
+    if(_msvc)
+        message(FATAL_ERROR "CLOCK_STACK_USAGE needs GCC or Clang")
+    endif()
     add_compile_options(-fstack-usage)
 endif()
 
 if(CLOCK_SANITIZE_ADDRESS)
-    add_compile_options(-fsanitize=address -fno-omit-frame-pointer)
-    add_link_options(-fsanitize=address)
+    if(_msvc)
+        add_compile_options(/fsanitize=address)
+        add_link_options(/INCREMENTAL:NO)
+    else()
+        add_compile_options(-fsanitize=address -fno-omit-frame-pointer)
+        add_link_options(-fsanitize=address)
+    endif()
 endif()
 
 if(CLOCK_SHARED_LIB)
