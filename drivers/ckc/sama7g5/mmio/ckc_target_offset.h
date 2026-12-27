@@ -10,7 +10,7 @@
 #define PMC_SCER        0x0000U
 #define PMC_SCDR        0x0004U
 #define PMC_SCSR        0x0008U
-#define PMC_SCSR_PCK(x) BIT(8U + (x))
+#define PMC_SCSR_PCK(x) BIT(8U + (uint32_t)(x))
 
 /*
  * PMC: PLLs. CTRL0, CTRL1, SSR and ACR are a window to the PLL whose ID was last written to
@@ -67,7 +67,7 @@
 #define PMC_MCR_EN  BIT(28)
 
 /* PMC: programmable clock outputs */
-#define PMC_PCK(x)   (0x0040U + 4U * (x))
+#define PMC_PCK(x)   (0x0040U + (4U * (uint32_t)(x)))
 #define PMC_PCK_CSS  GENMASK(4, 0)
 #define PMC_PCK_PRES GENMASK(15, 8)
 
@@ -75,7 +75,7 @@
 #define PMC_SR           0x0068U
 #define PMC_SR_MOSCXTS   BIT(0)
 #define PMC_SR_MCKRDY    BIT(3)
-#define PMC_SR_PCKRDY(x) BIT(8U + (x))
+#define PMC_SR_PCKRDY(x) BIT(8U + (uint32_t)(x))
 #define PMC_SR_MOSCSELS  BIT(16)
 #define PMC_SR_MOSCRCS   BIT(17)
 #define PMC_SR_GCLKRDY   BIT(24)

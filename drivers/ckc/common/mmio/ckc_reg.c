@@ -21,17 +21,17 @@ int ckc_reg_update(uintptr_t addr, uint32_t clear, uint32_t set, uint32_t busy)
 {
     int ret;
 
-    ret = ckc_mmio_poll32(addr, busy, 0);
-    if (ret) {
+    ret = ckc_mmio_poll32(addr, busy, 0U);
+    if (ret != 0) {
         return ret;
     }
 
     ret = ckc_reg_modify(addr, clear, set);
-    if (ret) {
+    if (ret != 0) {
         return ret;
     }
 
-    return ckc_mmio_poll32(addr, busy, 0);
+    return ckc_mmio_poll32(addr, busy, 0U);
 }
 
 int ckc_reg_set_field(uintptr_t addr, uint32_t mask, uint32_t val, uint32_t busy)

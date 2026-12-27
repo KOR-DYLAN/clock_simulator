@@ -46,7 +46,7 @@
  */
 #define CKC_RATE_F_AUTO         0U
 #define CKC_RATE_F_SRC_CLK_MASK 0x3FU
-#define CKC_RATE_F_FIXED        (1U << 29)
+#define CKC_RATE_F_FIXED        0x20000000U
 #define CKC_RATE_F_SRC_CLK(src) (((uint32_t)(src) & CKC_RATE_F_SRC_CLK_MASK) | CKC_RATE_F_FIXED)
 #define CKC_RATE_F_GET_SRC_CLK(flags) ((uint32_t)(flags) & CKC_RATE_F_SRC_CLK_MASK)
 

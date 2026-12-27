@@ -878,7 +878,7 @@ static int32_t sim_get_mmio_path_info(uint32_t path_id, clk_sim_mmio_path_info_t
         return CLK_SIM_INVAL;
     }
     clk_sim_lock();
-    res = ckc_get_mmio_path_info((enum ckc_mmio_path)path_id, &info);
+    res = ckc_get_mmio_path_info(path_id, &info);
     clk_sim_unlock();
 
     if (!res) {
@@ -928,11 +928,11 @@ static int32_t sim_get_sfr_base(uint32_t block_id, uint32_t path_id, uint64_t *o
     clk_sim_lock();
     res = ckc_get_sfr_size((enum ckc_sfr_block_id)block_id, &size);
     if (!res) {
-        res = ckc_get_mmio_path_info((enum ckc_mmio_path)path_id, &path);
+        res = ckc_get_mmio_path_info(path_id, &path);
     }
     if (!res) {
         *out_base = (uint64_t)ckc_mmio_get_phys((enum ckc_sfr_block_id)block_id,
-                                                (enum ckc_mmio_path)path_id);
+                                                path_id);
     }
     clk_sim_unlock();
     return map_result(res);
@@ -1015,7 +1015,7 @@ static int32_t sim_dump_node_regs(uint32_t node_id, uint32_t path_id, clk_sim_re
     }
     clk_sim_lock();
     res =
-        ckc_dump_node_regs((enum ckc_node_id)node_id, (enum ckc_mmio_path)path_id, buf, cap, &cnt);
+        ckc_dump_node_regs((enum ckc_node_id)node_id, path_id, buf, cap, &cnt);
     clk_sim_unlock();
 
     if (!res) {

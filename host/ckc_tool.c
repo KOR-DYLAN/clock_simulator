@@ -114,7 +114,7 @@ int ckc_get_sfr_block_info(enum ckc_sfr_block_id block_id, struct ckc_tool_sfr_b
  *
  * Return: 0 or a negative error code.
  */
-int ckc_get_mmio_path_info(enum ckc_mmio_path path, struct ckc_tool_mmio_path_info *info)
+int ckc_get_mmio_path_info(uint32_t path, struct ckc_tool_mmio_path_info *info)
 {
     if (!info) {
         return -EINVAL;
@@ -220,7 +220,7 @@ int ckc_setup_pll_then_leaf(enum ckc_node_id pll_id, int64_t pll_rate, enum ckc_
  *
  * Return: 0, -ERANGE if @capacity is too small, or another error.
  */
-int ckc_dump_node_regs(enum ckc_node_id node_id, enum ckc_mmio_path path,
+int ckc_dump_node_regs(enum ckc_node_id node_id, uint32_t path,
                        struct ckc_tool_reg_write *writes, uint32_t capacity, uint32_t *count)
 {
     if (!writes || !count) {

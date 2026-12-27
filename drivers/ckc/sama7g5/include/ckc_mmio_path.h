@@ -4,10 +4,9 @@
 #ifndef CKC_MMIO_PATH_H
 #define CKC_MMIO_PATH_H
 
-enum ckc_mmio_path {
-    CKC_MMIO_PATH_SYSTEM = 0,
-    CKC_NUM_MMIO_PATH
-};
+/* Bus views */
+#define CKC_MMIO_PATH_SYSTEM 0U
+#define CKC_NUM_MMIO_PATH    1U
 
 /* Bus view the driver runs on; a build may override it. */
 #ifndef CKC_DEFAULT_MMIO_PATH

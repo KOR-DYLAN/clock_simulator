@@ -11,7 +11,7 @@
 
 uintptr_t ckc_mmio_get_base(enum ckc_sfr_block_id block_id)
 {
-    return (uint32_t)block_id < (uint32_t)CKC_NUM_SFR_BLOCKS ? ckc_mmio_base[block_id] : 0;
+    return ((uint32_t)block_id < (uint32_t)CKC_NUM_SFR_BLOCKS) ? ckc_mmio_base[block_id] : 0U;
 }
 
 /* A zero mask means that the register has no status bit. */
@@ -19,11 +19,11 @@ int ckc_mmio_poll32(uintptr_t addr, uint32_t mask, uint32_t expected)
 {
     uint32_t i;
 
-    if (!mask) {
+    if (mask == 0U) {
         return 0;
     }
 
-    for (i = 0; i < CKC_MMIO_POLL_MAX; i++) {
+    for (i = 0U; i < CKC_MMIO_POLL_MAX; i++) {
         if ((ckc_mmio_read32(addr) & mask) == expected) {
             return 0;
         }

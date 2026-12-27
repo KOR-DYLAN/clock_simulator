@@ -8,7 +8,7 @@
 #include "ckc_mmio_path.h"
 
 /* Address of a block on a bus view, or 0 for an unknown block or view */
-uintptr_t ckc_mmio_get_phys(enum ckc_sfr_block_id block_id, enum ckc_mmio_path path);
+uintptr_t ckc_mmio_get_phys(enum ckc_sfr_block_id block_id, uint32_t path);
 
 /* Bytes from the block base to the end of its last register, or 0 for an unknown block */
 uint32_t ckc_mmio_get_size(enum ckc_sfr_block_id block_id);

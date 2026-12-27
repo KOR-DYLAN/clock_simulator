@@ -12,7 +12,7 @@
 #include "ckc_pll.h"
 
 /* More levels than any clock tree has, against an endless loop */
-#define CKC_TREE_DEPTH_MAX 10
+#define CKC_TREE_DEPTH_MAX 10U
 
 void ckc_target_init(void)
 {
@@ -21,6 +21,44 @@ void ckc_target_init(void)
 
 /* Rates */
 
+static int64_t ckc_min_rate(int64_t a, int64_t b)
+{
+    return (a < b) ? a : b;
+}
+
+/* Rate of a PLL or an oscillator for a clock that takes it */
+static int64_t ckc_clock_get_root_rate(const struct ckc_clock *clk, const struct ckc_clock *user)
+{
+    if (ckc_clock_get_type(clk) == CKC_CLK_TYPE_PLL) {
+        return (user != NULL) ? ckc_ctrl_get_pll_rate(user, clk) : ckc_pll_clk_get_rate(clk);
+    }
+    if (user != NULL) {
+        if (!ckc_osc_get_enable(clk)) {
+            return 0;
+        }
+    }
+
+    return ckc_osc_get_rate(clk);
+}
+
+/*
+ * State of a clock that is no root. A clock without registers of its own passes its source on, and
+ * the switch of a peripheral counts only for a user.
+ */
+static void ckc_clock_read(const struct ckc_clock *clk, const struct ckc_clock *user,
+                           struct ckc_ctrl *ctrl)
+{
+    *ctrl = (struct ckc_ctrl){ .sel = 0U, .div = 1U, .en = true };
+
+    if (ckc_clock_is_ctrl(clk)) {
+        ckc_ctrl_read(clk, ctrl);
+    } else if ((user != NULL) && (ckc_clock_get_type(clk) == CKC_CLK_TYPE_GATE)) {
+        ctrl->en = ckc_periph_get_enable(clk);
+    } else {
+        /* always on */
+    }
+}
+
 /*
  * Walk from the clock toward its source, collecting divisors, then divide the source rate once. A
  * clock that is off, or a reserved register value, gives 0 Hz; without a user, the first clock may
@@ -28,31 +66,26 @@ void ckc_target_init(void)
  */
 int64_t ckc_clock_get_rate_for(const struct ckc_clock *clk, const struct ckc_clock *user)
 {
+    const struct ckc_clock *cur_user = user;
+    const struct ckc_clock *cur = clk;
     int64_t divisor = 1;
     struct ckc_ctrl ctrl;
-    int depth;
+    uint32_t depth = 0U;
 
-    for (depth = 0; depth < CKC_TREE_DEPTH_MAX && clk; depth++) {
-        if (clk->type == CKC_CLK_TYPE_PLL) {
-            return (user ? ckc_ctrl_get_pll_rate(user, clk) : ckc_pll_clk_get_rate(clk)) / divisor;
-        }
-        if (ckc_clock_is_osc(clk)) {
-            return user && !ckc_osc_get_enable(clk) ? 0 : ckc_osc_get_rate(clk) / divisor;
+    while ((cur != NULL) && (depth < CKC_TREE_DEPTH_MAX)) {
+        if ((ckc_clock_get_type(cur) == CKC_CLK_TYPE_PLL) || ckc_clock_is_osc(cur)) {
+            return ckc_clock_get_root_rate(cur, cur_user) / divisor;
         }
 
-        ctrl = (struct ckc_ctrl){ .div = 1, .en = true };
-        if (ckc_clock_is_ctrl(clk)) {
-            ckc_ctrl_read(clk, &ctrl);
-        } else if (user && clk->type == CKC_CLK_TYPE_GATE) {
-            ctrl.en = ckc_periph_get_enable(clk);
-        }
-        if (!ctrl.div || (user && !ctrl.en)) {
+        ckc_clock_read(cur, cur_user, &ctrl);
+        if ((ctrl.div == 0U) || ((cur_user != NULL) && !ctrl.en)) {
             return 0;
         }
 
-        divisor *= ctrl.div;
-        user = clk;
-        clk = ckc_clock_get(ckc_clock_get_parent(clk, ctrl.sel));
+        divisor *= (int64_t)ctrl.div;
+        cur_user = cur;
+        cur = ckc_clock_get(ckc_clock_get_parent(cur, ctrl.sel));
+        depth++;
     }
 
     return 0;
@@ -68,7 +101,7 @@ int ckc_target_get_rate(enum ckc_node_id node_id, int64_t *rate)
 {
     const struct ckc_clock *clk = ckc_clock_get(node_id);
 
-    if (!clk) {
+    if (clk == NULL) {
         return -ENOENT;
     }
 
@@ -81,14 +114,22 @@ int ckc_target_get_rate(enum ckc_node_id node_id, int64_t *rate)
 
 bool ckc_ctrl_can_divide(const struct ckc_clock *clk, uint32_t div)
 {
-    return div && div <= ckc_ctrl_get_max_div(clk) && ckc_ctrl_round_div(clk, div) == div;
+    if (div == 0U) {
+        return false;
+    }
+    if (div > ckc_ctrl_get_max_div(clk)) {
+        return false;
+    }
+
+    return ckc_ctrl_round_div(clk, div) == div;
 }
 
 uint32_t ckc_ctrl_find_div(const struct ckc_clock *clk, int64_t src_rate, int64_t rate)
 {
-    int64_t div = rate < src_rate ? src_rate / (rate + 1) + 1 : 1;
+    int64_t div = (rate < src_rate) ? ((src_rate / (rate + 1)) + 1) : 1;
+    uint32_t max_div = ckc_ctrl_get_max_div(clk);
 
-    return div <= ckc_ctrl_get_max_div(clk) ? ckc_ctrl_round_div(clk, (uint32_t)div) : 0;
+    return (div <= (int64_t)max_div) ? ckc_ctrl_round_div(clk, (uint32_t)div) : 0U;
 }
 
 /*
@@ -99,10 +140,10 @@ uint32_t ckc_ctrl_find_div(const struct ckc_clock *clk, int64_t src_rate, int64_
 static int ckc_ctrl_find_rate(const struct ckc_clock *clk, int64_t rate, uint32_t flags,
                               struct ckc_ctrl *ctrl, struct ckc_ctrl_choice *choice)
 {
-    bool fixed = flags & CKC_RATE_F_FIXED;
+    bool fixed = (flags & CKC_RATE_F_FIXED) != 0U;
     struct ckc_ctrl_choice cur;
     bool has_source = false;
-    int64_t max_rate;
+    int64_t limit;
 
     if (!ckc_clock_is_ctrl(clk)) {
         return -ENOENT;
@@ -110,28 +151,28 @@ static int ckc_ctrl_find_rate(const struct ckc_clock *clk, int64_t rate, uint32_
     if (rate <= 0) {
         return -EPERM;
     }
-    max_rate = ckc_ctrl_get_max_rate(clk);
-    rate = rate < max_rate ? rate : max_rate;
+    limit = ckc_min_rate(rate, ckc_ctrl_get_max_rate(clk));
 
     ckc_ctrl_read(clk, ctrl);
     *choice = (struct ckc_ctrl_choice){ 0 };
 
-    for (cur.sel = 0; cur.sel < clk->num_parents; cur.sel++) {
-        if (fixed && cur.sel != CKC_RATE_F_GET_SRC_CLK(flags)) {
+    for (cur.sel = 0U; cur.sel < clk->num_parents; cur.sel++) {
+        if (fixed && (cur.sel != CKC_RATE_F_GET_SRC_CLK(flags))) {
             continue;
         }
         cur.src_rate = ckc_clock_get_source_rate(clk, cur.sel);
-        if (!cur.src_rate) {
+        if (cur.src_rate == 0) {
             continue;
         }
         has_source = true;
 
-        cur.div = ckc_ctrl_find_div(clk, cur.src_rate, rate);
-        if (!cur.div) {
+        cur.div = ckc_ctrl_find_div(clk, cur.src_rate, limit);
+        if (cur.div == 0U) {
             continue;
         }
-        cur.rate = cur.src_rate / cur.div;
-        if (cur.rate > choice->rate || (cur.rate == choice->rate && cur.sel == ctrl->sel)) {
+        cur.rate = cur.src_rate / (int64_t)cur.div;
+        if ((cur.rate > choice->rate) ||
+            ((cur.rate == choice->rate) && (cur.sel == ctrl->sel))) {
             *choice = cur;
         }
     }
@@ -140,13 +181,13 @@ static int ckc_ctrl_find_rate(const struct ckc_clock *clk, int64_t rate, uint32_
         return fixed ? -ENODEV : -ESRCH;
     }
 
-    return choice->rate ? 0 : -EPERM;
+    return (choice->rate != 0) ? 0 : -EPERM;
 }
 
 static int ckc_ctrl_change(const struct ckc_clock *clk, const struct ckc_ctrl *old,
                            const struct ckc_ctrl_choice *choice)
 {
-    if (choice->sel == old->sel && choice->div == old->div) {
+    if ((choice->sel == old->sel) && (choice->div == old->div)) {
         return 0;
     }
 
@@ -157,9 +198,12 @@ static int ckc_ctrl_change(const struct ckc_clock *clk, const struct ckc_ctrl *o
 static int ckc_ctrl_change_checked(const struct ckc_clock *clk, const struct ckc_ctrl *old,
                                    struct ckc_ctrl_choice *choice)
 {
-    choice->rate = choice->src_rate / choice->div;
+    choice->rate = choice->src_rate / (int64_t)choice->div;
+    if (choice->rate > ckc_ctrl_get_max_rate(clk)) {
+        return -EPERM;
+    }
 
-    return choice->rate > ckc_ctrl_get_max_rate(clk) ? -EPERM : ckc_ctrl_change(clk, old, choice);
+    return ckc_ctrl_change(clk, old, choice);
 }
 
 int ckc_target_determine_rate(enum ckc_node_id node_id, struct ckc_rate_request *request,
@@ -170,15 +214,15 @@ int ckc_target_determine_rate(enum ckc_node_id node_id, struct ckc_rate_request 
     struct ckc_ctrl ctrl;
     int ret;
 
-    if (!clk) {
+    if (clk == NULL) {
         return -ENOENT;
     }
-    if (clk->type == CKC_CLK_TYPE_PLL) {
+    if (ckc_clock_get_type(clk) == CKC_CLK_TYPE_PLL) {
         return ckc_pll_clk_determine_rate(clk, request);
     }
     if (ckc_clock_is_osc(clk)) {
         ret = ckc_osc_round_rate(clk, &request->rate);
-        if (!ret) {
+        if (ret == 0) {
             request->best_parent_id = ckc_clock_get_parent(clk, 0);
             request->best_parent_rate = ckc_clock_get_source_rate(clk, 0);
         }
@@ -186,7 +230,7 @@ int ckc_target_determine_rate(enum ckc_node_id node_id, struct ckc_rate_request 
     }
 
     ret = ckc_ctrl_find_rate(clk, request->rate, flags, &ctrl, &choice);
-    if (ret) {
+    if (ret != 0) {
         return ret;
     }
     request->rate = choice.rate;
@@ -206,10 +250,10 @@ int ckc_target_set_rate(enum ckc_node_id node_id, int64_t rate, uint32_t flags)
     if (rate < 0) {
         return -ERANGE;
     }
-    if (!clk) {
+    if (clk == NULL) {
         return -ENOENT;
     }
-    if (clk->type == CKC_CLK_TYPE_PLL) {
+    if (ckc_clock_get_type(clk) == CKC_CLK_TYPE_PLL) {
         return ckc_pll_clk_set_rate(clk, rate);
     }
     if (ckc_clock_is_osc(clk)) {
@@ -218,7 +262,7 @@ int ckc_target_set_rate(enum ckc_node_id node_id, int64_t rate, uint32_t flags)
 
     ret = ckc_ctrl_find_rate(clk, rate, flags, &ctrl, &choice);
 
-    return ret ? ret : ckc_ctrl_change(clk, &ctrl, &choice);
+    return (ret != 0) ? ret : ckc_ctrl_change(clk, &ctrl, &choice);
 }
 
 /* Parents */
@@ -232,12 +276,12 @@ int ckc_target_parent_to_rate_flags(enum ckc_node_id node_id, enum ckc_node_id p
 
     *flags = CKC_RATE_F_AUTO;
 
-    if (!clk || !clk->num_parents) {
+    if ((clk == NULL) || (clk->num_parents == 0U)) {
         return -ENOENT;
     }
 
     ret = ckc_clock_find_parent(clk, parent_id, &sel);
-    if (!ret && clk->num_parents > 1) {
+    if ((ret == 0) && (clk->num_parents > 1U)) {
         *flags = CKC_RATE_F_SRC_CLK(sel);
     }
 
@@ -250,30 +294,34 @@ int ckc_target_set_parent(enum ckc_node_id node_id, enum ckc_node_id parent_id)
     uint32_t sel;
     int ret;
 
-    if (!clk || clk->num_parents <= 1) {
+    if ((clk == NULL) || (clk->num_parents <= 1U)) {
         return -ENOENT;
     }
 
     ret = ckc_clock_find_parent(clk, parent_id, &sel);
 
-    return ret ? ret : ckc_target_mux_set_value(node_id, sel);
+    return (ret != 0) ? ret : ckc_target_mux_set_value(node_id, sel);
 }
 
 int ckc_target_get_parent(enum ckc_node_id node_id, enum ckc_node_id *parent_id)
 {
     const struct ckc_clock *clk = ckc_clock_get(node_id);
-    uint32_t sel = 0;
+    uint32_t sel = 0U;
+    int ret;
 
-    if (!clk || !clk->num_parents) {
+    if ((clk == NULL) || (clk->num_parents == 0U)) {
         return -ENOENT;
     }
-    if (clk->num_parents > 1) {
-        ckc_target_mux_get_value(node_id, &sel);
+    if (clk->num_parents > 1U) {
+        ret = ckc_target_mux_get_value(node_id, &sel);
+        if (ret != 0) {
+            return ret;
+        }
     }
 
     *parent_id = ckc_clock_get_parent(clk, sel);
 
-    return *parent_id != CKC_INVALID_NODE_ID ? 0 : -ENODEV;
+    return (*parent_id != CKC_INVALID_NODE_ID) ? 0 : -ENODEV;
 }
 
 /* -ERANGE means that the list does not fit; the count is 0 then. */
@@ -282,19 +330,19 @@ int ckc_target_get_possible_parents(enum ckc_node_id node_id, enum ckc_node_id *
 {
     const struct ckc_clock *clk = ckc_clock_get(node_id);
     enum ckc_node_id parent_id;
-    uint16_t count = 0;
+    uint16_t count = 0U;
     uint32_t sel;
 
-    *num_parents = 0;
+    *num_parents = 0U;
 
-    if (!max_parents) {
+    if (max_parents == 0U) {
         return -ERANGE;
     }
-    if (!clk || !clk->num_parents) {
+    if ((clk == NULL) || (clk->num_parents == 0U)) {
         return -ENOENT;
     }
 
-    for (sel = 0; sel < clk->num_parents; sel++) {
+    for (sel = 0U; sel < clk->num_parents; sel++) {
         parent_id = ckc_clock_get_parent(clk, sel);
         if (parent_id == CKC_INVALID_NODE_ID) {
             continue;
@@ -317,14 +365,15 @@ int ckc_target_set_enable(enum ckc_node_id node_id, bool enable)
 {
     const struct ckc_clock *clk = ckc_clock_get(node_id);
     struct ckc_ctrl ctrl;
+    int64_t rate;
 
-    if (!clk) {
+    if (clk == NULL) {
         return -ENOENT;
     }
     if (ckc_clock_is_osc(clk)) {
         return ckc_osc_set_enable(clk, enable);
     }
-    if (clk->type == CKC_CLK_TYPE_PLL) {
+    if (ckc_clock_get_type(clk) == CKC_CLK_TYPE_PLL) {
         return ckc_pll_clk_set_enable(clk, enable);
     }
     if (!ckc_clock_is_ctrl(clk)) {
@@ -338,9 +387,14 @@ int ckc_target_set_enable(enum ckc_node_id node_id, bool enable)
     if (enable == ctrl.en) {
         return 0;
     }
-    if (enable && (!ctrl.div || ckc_clock_get_source_rate(clk, ctrl.sel) / ctrl.div >
-                                    ckc_ctrl_get_max_rate(clk))) {
-        return -EPERM;
+    if (enable) {
+        if (ctrl.div == 0U) {
+            return -EPERM;
+        }
+        rate = ckc_clock_get_source_rate(clk, ctrl.sel) / (int64_t)ctrl.div;
+        if (rate > ckc_ctrl_get_max_rate(clk)) {
+            return -EPERM;
+        }
     }
 
     return ckc_ctrl_set_enable(clk, &ctrl, enable);
@@ -352,13 +406,13 @@ int ckc_target_get_enable(enum ckc_node_id node_id, bool *enable)
     const struct ckc_clock *clk = ckc_clock_get(node_id);
     struct ckc_ctrl ctrl;
 
-    if (!clk) {
+    if (clk == NULL) {
         return -ENOENT;
     }
 
     if (ckc_clock_is_osc(clk)) {
         *enable = ckc_osc_get_enable(clk);
-    } else if (clk->type == CKC_CLK_TYPE_PLL) {
+    } else if (ckc_clock_get_type(clk) == CKC_CLK_TYPE_PLL) {
         *enable = ckc_pll_clk_get_enable(clk);
     } else if (ckc_clock_is_ctrl(clk)) {
         ckc_ctrl_read(clk, &ctrl);
@@ -373,14 +427,14 @@ int ckc_target_get_enable(enum ckc_node_id node_id, bool *enable)
 /* There is no node for a reserved bit. */
 bool ckc_target_is_reserved_node(enum ckc_node_id node_id)
 {
-    return !ckc_clock_get(node_id);
+    return ckc_clock_get(node_id) == NULL;
 }
 
 int ckc_target_gate_set_enable(enum ckc_node_id node_id, bool enable)
 {
     const struct ckc_clock *clk = ckc_clock_get_typed(node_id, CKC_CLK_TYPE_GATE);
 
-    return clk ? ckc_periph_set_enable(clk, enable) : -ENOENT;
+    return (clk != NULL) ? ckc_periph_set_enable(clk, enable) : -ENOENT;
 }
 
 /* Nodes without a clock gate report enabled. */
@@ -388,11 +442,11 @@ int ckc_target_gate_get_enable(enum ckc_node_id node_id, bool *enable)
 {
     const struct ckc_clock *clk = ckc_clock_get(node_id);
 
-    if (!clk) {
+    if (clk == NULL) {
         return -ENOENT;
     }
 
-    *enable = clk->type != CKC_CLK_TYPE_GATE || ckc_periph_get_enable(clk);
+    *enable = (ckc_clock_get_type(clk) == CKC_CLK_TYPE_GATE) ? ckc_periph_get_enable(clk) : true;
 
     return 0;
 }
@@ -409,10 +463,9 @@ int ckc_target_mux_set_value(enum ckc_node_id node_id, uint32_t value)
     const struct ckc_clock *clk = ckc_clock_get(node_id);
     struct ckc_ctrl_choice choice = { .sel = value };
     struct ckc_ctrl ctrl;
-    int64_t max_rate;
     int64_t rate;
 
-    if (!clk || clk->num_parents <= 1) {
+    if ((clk == NULL) || (clk->num_parents <= 1U)) {
         return -ENOENT;
     }
     if (value >= clk->num_parents) {
@@ -420,7 +473,7 @@ int ckc_target_mux_set_value(enum ckc_node_id node_id, uint32_t value)
     }
 
     choice.src_rate = ckc_clock_get_source_rate(clk, value);
-    if (!choice.src_rate) {
+    if (choice.src_rate == 0) {
         return -ENODEV;
     }
     ckc_ctrl_read(clk, &ctrl);
@@ -428,13 +481,17 @@ int ckc_target_mux_set_value(enum ckc_node_id node_id, uint32_t value)
         return 0;
     }
 
-    rate = ctrl.div ? ckc_clock_get_source_rate(clk, ctrl.sel) : 0;
-    rate = (rate ? rate : choice.src_rate) / (ctrl.div ? ctrl.div : 1);
-    max_rate = ckc_ctrl_get_max_rate(clk);
-    rate = rate < max_rate ? rate : max_rate;
+    rate = (ctrl.div != 0U) ? ckc_clock_get_source_rate(clk, ctrl.sel) : 0;
+    if (rate == 0) {
+        rate = choice.src_rate;
+    }
+    if (ctrl.div != 0U) {
+        rate /= (int64_t)ctrl.div;
+    }
+    rate = ckc_min_rate(rate, ckc_ctrl_get_max_rate(clk));
 
-    choice.div = rate ? ckc_ctrl_find_div(clk, choice.src_rate, rate) : 0;
-    if (!choice.div) {
+    choice.div = (rate != 0) ? ckc_ctrl_find_div(clk, choice.src_rate, rate) : 0U;
+    if (choice.div == 0U) {
         choice.div = ckc_ctrl_get_max_div(clk);
     }
 
@@ -446,7 +503,7 @@ int ckc_target_mux_get_value(enum ckc_node_id node_id, uint32_t *value)
     const struct ckc_clock *clk = ckc_clock_get(node_id);
     struct ckc_ctrl ctrl;
 
-    if (!clk || clk->num_parents <= 1) {
+    if ((clk == NULL) || (clk->num_parents <= 1U)) {
         return -ENOENT;
     }
 
@@ -458,7 +515,7 @@ int ckc_target_mux_get_value(enum ckc_node_id node_id, uint32_t *value)
 
 static bool ckc_clock_has_divider(const struct ckc_clock *clk)
 {
-    return clk && ckc_clock_is_ctrl(clk) && ckc_ctrl_has_divider(clk);
+    return (clk != NULL) && ckc_clock_is_ctrl(clk) && ckc_ctrl_has_divider(clk);
 }
 
 /* value is the divisor minus 1, also where the register holds a code. */
@@ -471,13 +528,16 @@ int ckc_target_div_set_value(enum ckc_node_id node_id, uint32_t value)
     if (!ckc_clock_has_divider(clk)) {
         return -ENOENT;
     }
-    if (value == UINT32_MAX || !ckc_ctrl_can_divide(clk, value + 1)) {
+    if (value == UINT32_MAX) {
+        return -ERANGE;
+    }
+    if (!ckc_ctrl_can_divide(clk, value + 1U)) {
         return -ERANGE;
     }
 
     ckc_ctrl_read(clk, &ctrl);
     choice.sel = ctrl.sel;
-    choice.div = value + 1;
+    choice.div = value + 1U;
     choice.src_rate = ckc_clock_get_source_rate(clk, choice.sel);
 
     return ckc_ctrl_change_checked(clk, &ctrl, &choice);
@@ -493,10 +553,10 @@ int ckc_target_div_get_value(enum ckc_node_id node_id, uint32_t *value)
     }
 
     ckc_ctrl_read(clk, &ctrl);
-    if (!ctrl.div) {
+    if (ctrl.div == 0U) {
         return -ENODATA;
     }
-    *value = ctrl.div - 1;
+    *value = ctrl.div - 1U;
 
     return 0;
 }

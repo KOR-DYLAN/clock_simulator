@@ -55,8 +55,10 @@ static inline int rst_mmio_write32(uintptr_t addr, uint32_t val, uint32_t verify
 #endif
 
 #ifdef CONFIG_MMIO_READBACK
-    if (verify_mask && ((rst_mmio_read32(addr) ^ val) & verify_mask)) {
-        return -EIO;
+    if (verify_mask != 0U) {
+        if (((rst_mmio_read32(addr) ^ val) & verify_mask) != 0U) {
+            return -EIO;
+        }
     }
 #else
     (void)verify_mask;

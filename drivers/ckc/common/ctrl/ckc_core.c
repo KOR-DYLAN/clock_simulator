@@ -8,7 +8,7 @@
 #include "ckc_target.h"
 
 static void (*ckc_delay_us_hook)(uint32_t us);
-static const struct ckc_lock_ops *ckc_lock_ops;
+static const struct ckc_lock_ops *ckc_active_lock;
 
 /**
  * ckc_init() - Initialize the driver
@@ -38,26 +38,26 @@ void ckc_set_delay_us_hook(void (*hook)(uint32_t us))
  */
 void ckc_set_lock_ops(const struct ckc_lock_ops *ops)
 {
-    ckc_lock_ops = ops;
+    ckc_active_lock = ops;
 }
 
 void ckc_lock(void)
 {
-    if (ckc_lock_ops) {
-        ckc_lock_ops->lock();
+    if (ckc_active_lock != NULL) {
+        ckc_active_lock->lock();
     }
 }
 
 void ckc_unlock(void)
 {
-    if (ckc_lock_ops) {
-        ckc_lock_ops->unlock();
+    if (ckc_active_lock != NULL) {
+        ckc_active_lock->unlock();
     }
 }
 
 void ckc_delay_us(uint32_t us)
 {
-    if (ckc_delay_us_hook) {
+    if (ckc_delay_us_hook != NULL) {
         ckc_delay_us_hook(us);
     }
 }
@@ -72,7 +72,7 @@ void ckc_delay_us(uint32_t us)
  */
 int ckc_determine_rate(enum ckc_node_id node_id, struct ckc_rate_request *request, uint32_t flags)
 {
-    if (!request) {
+    if (request == NULL) {
         return -EINVAL;
     }
 
@@ -101,7 +101,7 @@ int ckc_set_rate(enum ckc_node_id node_id, int64_t rate, uint32_t flags)
  */
 int ckc_get_rate(enum ckc_node_id node_id, int64_t *rate)
 {
-    if (!rate) {
+    if (rate == NULL) {
         return -EINVAL;
     }
 
@@ -118,7 +118,7 @@ int ckc_get_rate(enum ckc_node_id node_id, int64_t *rate)
  */
 int ckc_parent_to_rate_flags(enum ckc_node_id node_id, enum ckc_node_id parent_id, uint32_t *flags)
 {
-    if (!flags) {
+    if (flags == NULL) {
         return -EINVAL;
     }
 
@@ -146,7 +146,7 @@ int ckc_set_parent(enum ckc_node_id node_id, enum ckc_node_id parent_id)
  */
 int ckc_get_parent(enum ckc_node_id node_id, enum ckc_node_id *parent_id)
 {
-    if (!parent_id) {
+    if (parent_id == NULL) {
         return -EINVAL;
     }
 
@@ -165,7 +165,7 @@ int ckc_get_parent(enum ckc_node_id node_id, enum ckc_node_id *parent_id)
 int ckc_get_possible_parents(enum ckc_node_id node_id, enum ckc_node_id *parent_ids,
                              uint16_t max_parents, uint16_t *num_parents)
 {
-    if (!parent_ids || !num_parents) {
+    if ((parent_ids == NULL) || (num_parents == NULL)) {
         return -EINVAL;
     }
 
@@ -193,7 +193,7 @@ int ckc_set_enable(enum ckc_node_id node_id, bool enable)
  */
 int ckc_get_enable(enum ckc_node_id node_id, bool *enable)
 {
-    if (!enable) {
+    if (enable == NULL) {
         return -EINVAL;
     }
 
@@ -222,7 +222,7 @@ const char *ckc_get_name(enum ckc_node_id node_id)
 {
     const struct ckc_clock *clk = ckc_clock_get(node_id);
 
-    return clk ? clk->name : NULL;
+    return (clk != NULL) ? clk->name : NULL;
 }
 #endif
 
@@ -237,10 +237,10 @@ int ckc_pll_set_config(enum ckc_node_id node_id, const union ckc_pll_config *con
 {
     const struct ckc_clock *clk = ckc_clock_get_typed(node_id, CKC_CLK_TYPE_PLL);
 
-    if (!config) {
+    if (config == NULL) {
         return -EINVAL;
     }
-    if (!clk) {
+    if (clk == NULL) {
         return -ENOENT;
     }
 
@@ -258,10 +258,10 @@ int ckc_pll_get_config(enum ckc_node_id node_id, union ckc_pll_config *config)
 {
     const struct ckc_clock *clk = ckc_clock_get_typed(node_id, CKC_CLK_TYPE_PLL);
 
-    if (!config) {
+    if (config == NULL) {
         return -EINVAL;
     }
-    if (!clk) {
+    if (clk == NULL) {
         return -ENOENT;
     }
 
@@ -284,7 +284,7 @@ int ckc_pll_set_sscg(enum ckc_node_id node_id, uint32_t mod_rate, uint32_t sel_p
 {
     const struct ckc_clock *clk = ckc_clock_get_typed(node_id, CKC_CLK_TYPE_PLL);
 
-    return clk ? ckc_pll_clk_set_sscg(clk, mod_rate, sel_pf) : -ENOENT;
+    return (clk != NULL) ? ckc_pll_clk_set_sscg(clk, mod_rate, sel_pf) : -ENOENT;
 }
 
 /**
@@ -299,11 +299,11 @@ int ckc_pll_get_min_rate(enum ckc_node_id node_id, int64_t *min_rate)
     const struct ckc_clock *clk = ckc_clock_get_typed(node_id, CKC_CLK_TYPE_PLL);
     int64_t max_rate;
 
-    if (!min_rate) {
+    if (min_rate == NULL) {
         return -EINVAL;
     }
 
-    return clk ? ckc_pll_clk_get_rate_range(clk, min_rate, &max_rate) : -ENOENT;
+    return (clk != NULL) ? ckc_pll_clk_get_rate_range(clk, min_rate, &max_rate) : -ENOENT;
 }
 
 /**
@@ -318,11 +318,11 @@ int ckc_pll_get_max_rate(enum ckc_node_id node_id, int64_t *max_rate)
     const struct ckc_clock *clk = ckc_clock_get_typed(node_id, CKC_CLK_TYPE_PLL);
     int64_t min_rate;
 
-    if (!max_rate) {
+    if (max_rate == NULL) {
         return -EINVAL;
     }
 
-    return clk ? ckc_pll_clk_get_rate_range(clk, &min_rate, max_rate) : -ENOENT;
+    return (clk != NULL) ? ckc_pll_clk_get_rate_range(clk, &min_rate, max_rate) : -ENOENT;
 }
 
 /**
@@ -346,7 +346,7 @@ int ckc_mux_set_value(enum ckc_node_id node_id, uint32_t value)
  */
 int ckc_mux_get_value(enum ckc_node_id node_id, uint32_t *value)
 {
-    if (!value) {
+    if (value == NULL) {
         return -EINVAL;
     }
 
@@ -374,7 +374,7 @@ int ckc_div_set_value(enum ckc_node_id node_id, uint32_t value)
  */
 int ckc_div_get_value(enum ckc_node_id node_id, uint32_t *value)
 {
-    if (!value) {
+    if (value == NULL) {
         return -EINVAL;
     }
 
@@ -402,7 +402,7 @@ int ckc_gate_set_enable(enum ckc_node_id node_id, bool enable)
  */
 int ckc_gate_get_enable(enum ckc_node_id node_id, bool *enable)
 {
-    if (!enable) {
+    if (enable == NULL) {
         return -EINVAL;
     }
 

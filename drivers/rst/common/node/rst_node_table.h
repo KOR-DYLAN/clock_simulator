@@ -8,10 +8,8 @@
 #include "rst_sfr_block.h"
 
 /* Level that asserts a reset */
-enum rst_sfr_reset_type {
-    RST_SFR_RESET_TYPE0 = 0, /* 0: assert, 1: deassert */
-    RST_SFR_RESET_TYPE1      /* 1: assert, 0: deassert */
-};
+#define RST_SFR_RESET_TYPE0 0U /* 0: assert, 1: deassert */
+#define RST_SFR_RESET_TYPE1 1U /* 1: assert, 0: deassert */
 
 /**
  * struct rst_node - One reset
@@ -29,8 +27,8 @@ struct rst_node {
     uint16_t offset;
     uint8_t block_id;
     uint8_t bit : 5;
-    uint8_t active_high : 1;
-    uint8_t slow : 1;
+    bool active_high : 1;
+    bool slow : 1;
 };
 
 #ifdef CONFIG_NODE_NAMES
@@ -40,17 +38,17 @@ struct rst_node {
 #endif
 
 #define RST_DECLARE_NODE(_id, _name, _block_id, _offset, _bit, _sfr_type) \
-    RST_DECLARE_NODE_FLAGS(_id, _name, _block_id, _offset, _bit, _sfr_type, 0)
+    RST_DECLARE_NODE_FLAGS(_id, _name, _block_id, _offset, _bit, _sfr_type, false)
 
 /* A release waits until the bit reads back as released. */
 #define RST_DECLARE_SLOW_NODE(_id, _name, _block_id, _offset, _bit, _sfr_type) \
-    RST_DECLARE_NODE_FLAGS(_id, _name, _block_id, _offset, _bit, _sfr_type, 1)
+    RST_DECLARE_NODE_FLAGS(_id, _name, _block_id, _offset, _bit, _sfr_type, true)
 
 #define RST_DECLARE_NODE_FLAGS(_id, _name, _block_id, _offset, _bit, _sfr_type, _slow) \
     [_id] = { .offset = (_offset), \
-              .block_id = (_block_id), \
+              .block_id = (uint8_t)(_block_id), \
               .bit = (_bit), \
-              .active_high = (_sfr_type) == RST_SFR_RESET_TYPE1, \
+              .active_high = ((_sfr_type) == RST_SFR_RESET_TYPE1), \
               .slow = (_slow), \
               RST_NODE_NAME(_name) }
 

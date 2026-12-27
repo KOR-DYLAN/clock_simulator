@@ -11,7 +11,7 @@ struct ckc_dump_ctx {
     struct ckc_tool_reg_write *writes;
     uint32_t capacity;
     uint32_t count;
-    enum ckc_mmio_path path;
+    uint32_t path;
     enum ckc_node_id node_id; /* clock the writes belong to */
     enum ckc_sfr_block_id block_id;
 };

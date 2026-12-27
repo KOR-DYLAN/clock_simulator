@@ -74,7 +74,7 @@ void ckc_dump_emit_reg(struct ckc_dump_ctx *ctx, uint32_t offset, uint32_t clear
  * Writes for the chain of node_id, root first. Returns -ERANGE with *count set to the full
  * number of writes when capacity is too small.
  */
-int ckc_target_dump_node_regs(enum ckc_node_id node_id, enum ckc_mmio_path path,
+int ckc_target_dump_node_regs(enum ckc_node_id node_id, uint32_t path,
                               struct ckc_tool_reg_write *writes, uint32_t capacity, uint32_t *count)
 {
     enum ckc_node_id chain[CKC_DUMP_CHAIN_MAX];
@@ -89,7 +89,7 @@ int ckc_target_dump_node_regs(enum ckc_node_id node_id, enum ckc_mmio_path path,
 
     *count = 0;
 
-    if ((uint32_t)path >= CKC_NUM_MMIO_PATH) {
+    if (path >= CKC_NUM_MMIO_PATH) {
         return -EINVAL;
     }
 

@@ -8,14 +8,14 @@
 const struct ckc_clock *ckc_clock_get(enum ckc_node_id node_id)
 {
     /* CKC_INVALID_NODE_ID is negative and turns into a large unsigned value */
-    return (uint32_t)node_id < (uint32_t)NUM_CKC_NODE ? &ckc_clock_table[node_id] : NULL;
+    return ((uint32_t)node_id < (uint32_t)NUM_CKC_NODE) ? &ckc_clock_table[node_id] : NULL;
 }
 
 const struct ckc_clock *ckc_clock_get_typed(enum ckc_node_id node_id, enum ckc_clk_type type)
 {
     const struct ckc_clock *clk = ckc_clock_get(node_id);
 
-    return clk && clk->type == type ? clk : NULL;
+    return ((clk != NULL) && (ckc_clock_get_type(clk) == type)) ? clk : NULL;
 }
 
 /**
@@ -27,15 +27,11 @@ const struct ckc_clock *ckc_clock_get_typed(enum ckc_node_id node_id, enum ckc_c
  */
 enum ckc_node_id ckc_clock_get_parent(const struct ckc_clock *clk, uint32_t sel)
 {
-    uint32_t parent;
-
     if (sel >= clk->num_parents) {
         return CKC_INVALID_NODE_ID;
     }
 
-    parent = clk->num_parents == 1 ? clk->src.parent_id : clk->src.parents[sel];
-
-    return parent != CKC_NO_PARENT ? (enum ckc_node_id)parent : CKC_INVALID_NODE_ID;
+    return (clk->num_parents == 1U) ? clk->src.parent_id : clk->src.parents[sel];
 }
 
 /**
@@ -54,7 +50,7 @@ int ckc_clock_find_parent(const struct ckc_clock *clk, enum ckc_node_id parent_i
         return -ENODEV;
     }
 
-    for (i = 0; i < clk->num_parents; i++) {
+    for (i = 0U; i < clk->num_parents; i++) {
         if (ckc_clock_get_parent(clk, i) == parent_id) {
             *sel = i;
             return 0;

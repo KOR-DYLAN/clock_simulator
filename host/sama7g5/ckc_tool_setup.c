@@ -118,13 +118,13 @@ static int ckc_setup_pll_io(enum ckc_node_id node_id, int64_t rate)
 
     core = CKC_PLL_CORE_MAX / rate;
     core = rate * (core < CKC_PLL_DIV_MAX ? core : CKC_PLL_DIV_MAX);
-    ratio = (core << CKC_PLL_FRAC_BITS) / ref_rate;
+    ratio = (core * CKC_PLL_FRAC_ONE) / ref_rate;
 
     ret = ckc_pll_get_config(pll_id, &cfg);
     if (ret) {
         return ret;
     }
-    cfg.fracpll.mul = (uint16_t)(ratio >> CKC_PLL_FRAC_BITS);
+    cfg.fracpll.mul = (uint16_t)(ratio / CKC_PLL_FRAC_ONE);
     cfg.fracpll.frac = ratio & CKC_PLL_FRAC_MAX;
     cfg.fracpll.div = (uint16_t)((core + CKC_PLL_AUDIO_MAX - 1) / CKC_PLL_AUDIO_MAX);
     cfg.fracpll.spread_en = 0;

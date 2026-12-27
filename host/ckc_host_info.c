@@ -20,7 +20,7 @@
 
 #define CKC_HOST_ARRAY_LEN(_array) ((uint32_t)(sizeof(_array) / sizeof((_array)[0])))
 
-/* Rows are bus views in enum ckc_mmio_path order. */
+/* Rows are bus views in uint32_t order. */
 static const uint32_t ckc_host_block_phys[CKC_NUM_SFR_BLOCKS][CKC_NUM_MMIO_PATH] = {
 #define CKC_HOST_BLOCK_PHYS(_block, ...) [(_block)] = { __VA_ARGS__ },
     CKC_TARGET_MMIO_BASE_LIST(CKC_HOST_BLOCK_PHYS)
@@ -40,9 +40,9 @@ static const struct ckc_tool_mmio_path_info ckc_host_path_info[CKC_NUM_MMIO_PATH
 static const enum ckc_tool_node_kind ckc_host_node_kind[] = { CKC_HOST_NODE_KIND_LIST(
     CKC_HOST_MAP) };
 
-uintptr_t ckc_mmio_get_phys(enum ckc_sfr_block_id block_id, enum ckc_mmio_path path)
+uintptr_t ckc_mmio_get_phys(enum ckc_sfr_block_id block_id, uint32_t path)
 {
-    if ((uint32_t)block_id >= CKC_NUM_SFR_BLOCKS || (uint32_t)path >= CKC_NUM_MMIO_PATH) {
+    if ((uint32_t)block_id >= CKC_NUM_SFR_BLOCKS || path >= CKC_NUM_MMIO_PATH) {
         return 0;
     }
 
@@ -110,9 +110,9 @@ int ckc_target_get_sfr_block_info(enum ckc_sfr_block_id block_id,
     return 0;
 }
 
-int ckc_target_get_mmio_path_info(enum ckc_mmio_path path, struct ckc_tool_mmio_path_info *info)
+int ckc_target_get_mmio_path_info(uint32_t path, struct ckc_tool_mmio_path_info *info)
 {
-    if ((uint32_t)path >= CKC_NUM_MMIO_PATH) {
+    if (path >= CKC_NUM_MMIO_PATH) {
         return -ERANGE;
     }
 

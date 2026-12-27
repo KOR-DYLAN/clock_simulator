@@ -17,22 +17,34 @@
 #define CKC_FINDIV_MAX  64U
 #define CKC_PREDIV_LAST 3U
 
-static const uint16_t ckc_prediv_div[] = { 1, 2, 4, 1024 };
+static const uint16_t ckc_prediv_div[] = { 1U, 2U, 4U, 1024U };
 
 #define CKC_APB_LOG2_MAX 4U
 #define CKC_RTC_DIV_MAX  64U
 
 /* Fields of a source select, before the shift */
-static const struct ckc_mux_desc {
+struct ckc_mux_desc {
     uint32_t mask;
     uint32_t enable;
-} ckc_mux_descs[] = {
-    [CKC_MUX_1BIT] = { GENMASK(0, 0), 0 },
-    [CKC_MUX_2BIT] = { GENMASK(1, 0), 0 },
+};
+
+static const struct ckc_mux_desc ckc_mux_descs[CKC_NUM_MUX_LAYOUTS] = {
+    [CKC_MUX_1BIT] = { GENMASK(0, 0), 0U },
+    [CKC_MUX_2BIT] = { GENMASK(1, 0), 0U },
     [CKC_MUX_MCO] = { RCC_MCOCFGR_SEL, RCC_MCOCFGR_ON },
     [CKC_MUX_RTC] = { GENMASK(1, 0), RCC_BDCR_RTCCKEN },
-    [CKC_MUX_CPU1] = { SSC_CHGCLKREQ_REQ, 0 },
+    [CKC_MUX_CPU1] = { SSC_CHGCLKREQ_REQ, 0U },
 };
+
+static uint32_t ckc_min_div(uint32_t a, uint32_t b)
+{
+    return (a < b) ? a : b;
+}
+
+static uint32_t ckc_max_div(uint32_t a, uint32_t b)
+{
+    return (a > b) ? a : b;
+}
 
 /* Dividers of a channel as an index of ckc_prediv_div[] and a divisor */
 struct ckc_channel_div {
@@ -40,26 +52,25 @@ struct ckc_channel_div {
     uint32_t fin;
 };
 
-static uintptr_t ckc_rcc_addr(uint32_t offset)
-{
-    return ckc_mmio_get_base(RCC__SFR) + offset;
-}
-
 bool ckc_clock_is_ctrl(const struct ckc_clock *clk)
 {
-    return clk->type == CKC_CLK_TYPE_CHANNEL || clk->type == CKC_CLK_TYPE_DIV ||
-           clk->type == CKC_CLK_TYPE_MUX;
+    enum ckc_clk_type type = ckc_clock_get_type(clk);
+
+    return (type == CKC_CLK_TYPE_CHANNEL) || (type == CKC_CLK_TYPE_DIV) ||
+           (type == CKC_CLK_TYPE_MUX);
 }
 
 bool ckc_ctrl_has_divider(const struct ckc_clock *clk)
 {
-    return clk->type != CKC_CLK_TYPE_MUX;
+    return ckc_clock_get_type(clk) != CKC_CLK_TYPE_MUX;
 }
 
 bool ckc_ctrl_has_switch(const struct ckc_clock *clk)
 {
-    return clk->type == CKC_CLK_TYPE_CHANNEL ||
-           (clk->type == CKC_CLK_TYPE_MUX && ckc_mux_descs[clk->sfr_type].enable);
+    enum ckc_clk_type type = ckc_clock_get_type(clk);
+
+    return (type == CKC_CLK_TYPE_CHANNEL) ||
+           ((type == CKC_CLK_TYPE_MUX) && (ckc_mux_descs[clk->sfr_type].enable != 0U));
 }
 
 /* State */
@@ -70,17 +81,26 @@ static bool ckc_channel_read_div(const struct ckc_clock *clk, struct ckc_channel
     uint32_t pre = ckc_field_get(RCC_PREDIVCFGR_DIV,
                                  ckc_mmio_read32(ckc_rcc_addr(RCC_PREDIV_CFGR(clk->bit))));
     uint32_t findiv = ckc_mmio_read32(ckc_rcc_addr(RCC_FINDIV_CFGR(clk->bit)));
+    uint32_t i;
 
-    div->fin = ckc_field_get(RCC_FINDIVCFGR_DIV, findiv) + 1;
-    for (div->pre = 0; ckc_prediv_div[div->pre] != pre + 1; div->pre++) {
-        if (div->pre == CKC_PREDIV_LAST) {
-            div->pre = 0;
-            div->fin = 0;
-            break;
+    div->pre = 0U;
+    div->fin = 0U;
+    for (i = 0U; i < CKC_ARRAY_LEN(ckc_prediv_div); i++) {
+        if (ckc_prediv_div[i] == (pre + 1U)) {
+            div->pre = i;
+            div->fin = ckc_field_get(RCC_FINDIVCFGR_DIV, findiv) + 1U;
         }
     }
 
-    return findiv & RCC_FINDIVCFGR_EN;
+    return (findiv & RCC_FINDIVCFGR_EN) != 0U;
+}
+
+/* 0 for a reserved register value */
+static uint32_t ckc_apb_read_div(const struct ckc_clock *clk)
+{
+    uint32_t val = ckc_field_get(RCC_APBDIVR_DIV, ckc_mmio_read32(ckc_clock_get_addr(clk)));
+
+    return (val <= CKC_APB_LOG2_MAX) ? BIT(val) : 0U;
 }
 
 /*
@@ -89,32 +109,43 @@ static bool ckc_channel_read_div(const struct ckc_clock *clk, struct ckc_channel
  */
 static uint32_t ckc_timg_calc_div(const struct ckc_clock *clk, uint32_t pre)
 {
-    enum ckc_node_id apb_id = clk == ckc_clock_get(CKC_KER_TIMG1) ? CKC_ICN_APB1 : CKC_ICN_APB2;
-    struct ckc_ctrl apb;
+    enum ckc_node_id apb_id = (clk == ckc_clock_get(CKC_KER_TIMG1)) ? CKC_ICN_APB1 : CKC_ICN_APB2;
+    uint32_t apb_div = ckc_apb_read_div(ckc_clock_get(apb_id));
+    uint32_t factor = 2U;
 
-    ckc_ctrl_read(ckc_clock_get(apb_id), &apb);
+    if (pre != 0U) {
+        factor = 4U;
+    }
 
-    return apb.div > (2U << pre) ? apb.div / (2U << pre) : !!apb.div;
+    return (apb_div > factor) ? (apb_div / factor) : ckc_min_div(apb_div, 1U);
 }
 
 static uint32_t ckc_div_read(const struct ckc_clock *clk)
 {
-    uint32_t reg = ckc_mmio_read32(ckc_clock_get_addr(clk));
-    uint32_t val;
+    uint32_t reg;
+    uint32_t div;
 
+    if (clk->sfr_type == CKC_DIV_APB) {
+        return ckc_apb_read_div(clk);
+    }
+
+    reg = ckc_mmio_read32(ckc_clock_get_addr(clk));
     switch (clk->sfr_type) {
     case CKC_DIV_LSMCU:
-        return (reg & RCC_LSMCUDIVR_DIV) + 1;
-    case CKC_DIV_APB:
-        val = ckc_field_get(RCC_APBDIVR_DIV, reg);
-        return val <= CKC_APB_LOG2_MAX ? 1U << val : 0;
+        div = (reg & RCC_LSMCUDIVR_DIV) + 1U;
+        break;
     case CKC_DIV_TIMG:
-        return ckc_timg_calc_div(clk, reg & RCC_TIMGPRER_PRE);
+        div = ckc_timg_calc_div(clk, reg & RCC_TIMGPRER_PRE);
+        break;
     case CKC_DIV_RTC:
-        return ckc_field_get(RCC_RTCDIVR_RTCDIV, reg) + 1;
+        div = ckc_field_get(RCC_RTCDIVR_RTCDIV, reg) + 1U;
+        break;
     default:
-        return reg & SSC_CHGCLKREQ_DIVSEL ? 1 : 2;
+        div = 2U - ckc_field_get(SSC_CHGCLKREQ_DIVSEL, reg);
+        break;
     }
+
+    return div;
 }
 
 void ckc_ctrl_read(const struct ckc_clock *clk, struct ckc_ctrl *ctrl)
@@ -123,14 +154,14 @@ void ckc_ctrl_read(const struct ckc_clock *clk, struct ckc_ctrl *ctrl)
     struct ckc_channel_div div;
     uint32_t reg;
 
-    ctrl->sel = 0;
-    ctrl->div = 1;
+    ctrl->sel = 0U;
+    ctrl->div = 1U;
     ctrl->en = true;
 
-    switch (clk->type) {
+    switch (ckc_clock_get_type(clk)) {
     case CKC_CLK_TYPE_CHANNEL:
         reg = ckc_mmio_read32(ckc_clock_get_addr(clk));
-        ctrl->en = ckc_channel_read_div(clk, &div) && reg & RCC_XBARCFGR_EN;
+        ctrl->en = ckc_channel_read_div(clk, &div) && ((reg & RCC_XBARCFGR_EN) != 0U);
         ctrl->sel = ckc_field_get(RCC_XBARCFGR_SEL, reg);
         ctrl->div = ckc_prediv_div[div.pre] * div.fin;
         break;
@@ -140,8 +171,8 @@ void ckc_ctrl_read(const struct ckc_clock *clk, struct ckc_ctrl *ctrl)
     default:
         mux = &ckc_mux_descs[clk->sfr_type];
         reg = ckc_mmio_read32(ckc_clock_get_addr(clk));
-        ctrl->sel = reg >> clk->bit & mux->mask;
-        ctrl->en = !mux->enable || reg & mux->enable;
+        ctrl->sel = (reg >> clk->bit) & mux->mask;
+        ctrl->en = (mux->enable == 0U) || ((reg & mux->enable) != 0U);
         break;
     }
 }
@@ -157,21 +188,28 @@ int64_t ckc_ctrl_get_pll_rate(const struct ckc_clock *clk, const struct ckc_cloc
 
 int64_t ckc_ctrl_get_max_rate(const struct ckc_clock *clk)
 {
-    if (clk->type == CKC_CLK_TYPE_CHANNEL) {
-        return CKC_MHZ(ckc_channel_max_mhz[clk->bit]);
+    int64_t rate;
+
+    if (ckc_clock_get_type(clk) == CKC_CLK_TYPE_CHANNEL) {
+        return (int64_t)ckc_channel_max_mhz[clk->bit] * 1000000;
     }
-    if (clk->type == CKC_CLK_TYPE_MUX) {
-        return clk->sfr_type == CKC_MUX_CPU1 ? CKC_CPU1_MAX_RATE : INT64_MAX;
+    if (ckc_clock_get_type(clk) == CKC_CLK_TYPE_MUX) {
+        return (clk->sfr_type == CKC_MUX_CPU1) ? CKC_CPU1_MAX_RATE : INT64_MAX;
     }
 
     switch (clk->sfr_type) {
     case CKC_DIV_RTC:
-        return CKC_RTC_MAX;
+        rate = CKC_RTC_MAX;
+        break;
     case CKC_DIV_CPU1:
-        return CKC_CPU1_MAX_RATE;
+        rate = CKC_CPU1_MAX_RATE;
+        break;
     default:
-        return CKC_LS_MCU_MAX;
+        rate = CKC_LS_MCU_MAX;
+        break;
     }
+
+    return rate;
 }
 
 /* Divisors */
@@ -179,12 +217,12 @@ int64_t ckc_ctrl_get_max_rate(const struct ckc_clock *clk)
 /* First divider with which the second one reaches at least div, which is not above the largest */
 static struct ckc_channel_div ckc_channel_find_div(uint32_t div)
 {
-    struct ckc_channel_div result = { 0 };
+    struct ckc_channel_div result = { 0U, 0U };
 
-    while (div > ckc_prediv_div[result.pre] * CKC_FINDIV_MAX) {
+    while (div > (ckc_prediv_div[result.pre] * CKC_FINDIV_MAX)) {
         result.pre++;
     }
-    result.fin = (div + ckc_prediv_div[result.pre] - 1) / ckc_prediv_div[result.pre];
+    result.fin = (div + ckc_prediv_div[result.pre] - 1U) / ckc_prediv_div[result.pre];
 
     return result;
 }
@@ -192,21 +230,22 @@ static struct ckc_channel_div ckc_channel_find_div(uint32_t div)
 uint32_t ckc_ctrl_round_div(const struct ckc_clock *clk, uint32_t div)
 {
     struct ckc_channel_div channel;
-    uint32_t low;
+    uint32_t low = 1U;
 
-    if (clk->type == CKC_CLK_TYPE_CHANNEL) {
+    if (ckc_clock_get_type(clk) == CKC_CLK_TYPE_CHANNEL) {
         channel = ckc_channel_find_div(div);
         return ckc_prediv_div[channel.pre] * channel.fin;
     }
-    if (clk->type != CKC_CLK_TYPE_DIV || clk->sfr_type == CKC_DIV_RTC) {
+    if ((ckc_clock_get_type(clk) != CKC_CLK_TYPE_DIV) || (clk->sfr_type == CKC_DIV_RTC)) {
         return div;
     }
     if (clk->sfr_type == CKC_DIV_TIMG) {
-        low = ckc_timg_calc_div(clk, 1);
-        return div <= low ? low : ckc_timg_calc_div(clk, 0);
+        low = ckc_timg_calc_div(clk, 1U);
+        return (div <= low) ? low : ckc_timg_calc_div(clk, 0U);
     }
 
-    for (low = 1; low < div; low *= 2) {
+    while (low < div) {
+        low *= 2U;
     }
 
     return low;
@@ -214,23 +253,31 @@ uint32_t ckc_ctrl_round_div(const struct ckc_clock *clk, uint32_t div)
 
 uint32_t ckc_ctrl_get_max_div(const struct ckc_clock *clk)
 {
-    if (clk->type == CKC_CLK_TYPE_CHANNEL) {
+    uint32_t div;
+
+    if (ckc_clock_get_type(clk) == CKC_CLK_TYPE_CHANNEL) {
         return ckc_prediv_div[CKC_PREDIV_LAST] * CKC_FINDIV_MAX;
     }
-    if (clk->type != CKC_CLK_TYPE_DIV) {
-        return 1;
+    if (ckc_clock_get_type(clk) != CKC_CLK_TYPE_DIV) {
+        return 1U;
     }
 
     switch (clk->sfr_type) {
     case CKC_DIV_APB:
-        return 1U << CKC_APB_LOG2_MAX;
+        div = BIT(CKC_APB_LOG2_MAX);
+        break;
     case CKC_DIV_TIMG:
-        return ckc_timg_calc_div(clk, 0);
+        div = ckc_timg_calc_div(clk, 0U);
+        break;
     case CKC_DIV_RTC:
-        return CKC_RTC_DIV_MAX;
+        div = CKC_RTC_DIV_MAX;
+        break;
     default:
-        return 2;
+        div = 2U;
+        break;
     }
+
+    return div;
 }
 
 /* Changes */
@@ -241,25 +288,25 @@ static int ckc_channel_write_div(uint32_t offset, uint32_t mask, uint32_t val, u
 {
     int ret;
 
-    ret = ckc_mmio_poll32(ckc_rcc_addr(status), busy, 0);
-    ret = ret ? ret : ckc_reg_modify(ckc_rcc_addr(offset), mask, ckc_field_prep(mask, val));
+    ret = ckc_mmio_poll32(ckc_rcc_addr(status), busy, 0U);
+    ret = (ret != 0) ? ret : ckc_reg_modify(ckc_rcc_addr(offset), mask, ckc_field_prep(mask, val));
 
-    return ret ? ret : ckc_mmio_poll32(ckc_rcc_addr(status), busy, 0);
+    return (ret != 0) ? ret : ckc_mmio_poll32(ckc_rcc_addr(status), busy, 0U);
 }
 
 /* old.fin is 0 for a reserved value of the first divider, which has to go in any case. */
 static int ckc_channel_write_divs(const struct ckc_clock *clk, struct ckc_channel_div *old,
                                   uint32_t pre, uint32_t fin)
 {
-    uint32_t busy = BIT(clk->bit % 32U);
+    uint32_t busy = BIT((uint32_t)clk->bit % 32U);
     int ret = 0;
 
-    if (!old->fin || pre != old->pre) {
+    if ((old->fin == 0U) || (pre != old->pre)) {
         ret = ckc_channel_write_div(RCC_PREDIV_CFGR(clk->bit), RCC_PREDIVCFGR_DIV,
                                     ckc_prediv_div[pre] - 1U, RCC_PREDIV_SR(clk->bit), busy);
     }
-    if (!ret && fin != old->fin) {
-        ret = ckc_channel_write_div(RCC_FINDIV_CFGR(clk->bit), RCC_FINDIVCFGR_DIV, fin - 1,
+    if ((ret == 0) && (fin != old->fin)) {
+        ret = ckc_channel_write_div(RCC_FINDIV_CFGR(clk->bit), RCC_FINDIVCFGR_DIV, fin - 1U,
                                     RCC_FINDIV_SR(clk->bit), busy);
     }
     old->pre = pre;
@@ -278,15 +325,15 @@ static int ckc_channel_set(const struct ckc_clock *clk, uint32_t sel, uint32_t d
     struct ckc_channel_div cur;
     int ret;
 
-    ckc_channel_read_div(clk, &cur);
+    (void)ckc_channel_read_div(clk, &cur);
 
-    ret = ckc_channel_write_divs(clk, &cur, end.pre > cur.pre ? end.pre : cur.pre,
-                                 end.fin > cur.fin ? end.fin : cur.fin);
-    if (!ret) {
+    ret = ckc_channel_write_divs(clk, &cur, ckc_max_div(end.pre, cur.pre),
+                                 ckc_max_div(end.fin, cur.fin));
+    if (ret == 0) {
         ret = ckc_reg_set_field(ckc_clock_get_addr(clk), RCC_XBARCFGR_SEL, sel, RCC_XBARCFGR_STS);
     }
 
-    return ret ? ret : ckc_channel_write_divs(clk, &cur, end.pre, end.fin);
+    return (ret != 0) ? ret : ckc_channel_write_divs(clk, &cur, end.pre, end.fin);
 }
 
 /* Write a bus divider and wait until it is taken over. */
@@ -297,46 +344,66 @@ static int ckc_div_write(const struct ckc_clock *clk, uint32_t mask, uint32_t va
 
     ret = ckc_reg_modify(addr, mask, ckc_field_prep(mask, val));
 
-    return ret ? ret : ckc_mmio_poll32(addr, RCC_DIVR_RDY, RCC_DIVR_RDY);
+    return (ret != 0) ? ret : ckc_mmio_poll32(addr, RCC_DIVR_RDY, RCC_DIVR_RDY);
+}
+
+/* The divider of CPU1 is 1 or 2: a bit, which another one acknowledges. */
+static int ckc_cpu1_set_div(const struct ckc_clock *clk, uint32_t div)
+{
+    uint32_t set = (div == 1U) ? SSC_CHGCLKREQ_DIVSEL : 0U;
+    uint32_t ack = (div == 1U) ? SSC_CHGCLKREQ_DIVSELACK : 0U;
+    uintptr_t addr = ckc_clock_get_addr(clk);
+    int ret;
+
+    ret = ckc_reg_modify(addr, SSC_CHGCLKREQ_DIVSEL, set);
+
+    return (ret != 0) ? ret : ckc_mmio_poll32(addr, SSC_CHGCLKREQ_DIVSELACK, ack);
 }
 
 static int ckc_div_set(const struct ckc_clock *clk, uint32_t div)
 {
-    uintptr_t addr = ckc_clock_get_addr(clk);
-    uint32_t val = 0;
+    uint32_t val = 0U;
     int ret;
 
     switch (clk->sfr_type) {
     case CKC_DIV_LSMCU:
-        return ckc_div_write(clk, RCC_LSMCUDIVR_DIV, div - 1);
+        ret = ckc_div_write(clk, RCC_LSMCUDIVR_DIV, div - 1U);
+        break;
     case CKC_DIV_APB:
-        while (1U << val < div) {
+        while (BIT(val) < div) {
             val++;
         }
-        return ckc_div_write(clk, RCC_APBDIVR_DIV, val);
+        ret = ckc_div_write(clk, RCC_APBDIVR_DIV, val);
+        break;
     case CKC_DIV_TIMG:
-        return ckc_div_write(clk, RCC_TIMGPRER_PRE, div != ckc_timg_calc_div(clk, 0));
+        if (div != ckc_timg_calc_div(clk, 0U)) {
+            val = 1U;
+        }
+        ret = ckc_div_write(clk, RCC_TIMGPRER_PRE, val);
+        break;
     case CKC_DIV_RTC:
-        return ckc_reg_set_field(addr, RCC_RTCDIVR_RTCDIV, div - 1, 0);
+        ret = ckc_reg_set_field(ckc_clock_get_addr(clk), RCC_RTCDIVR_RTCDIV, div - 1U, 0U);
+        break;
     default:
-        ret = ckc_reg_modify(addr, SSC_CHGCLKREQ_DIVSEL, div == 1 ? SSC_CHGCLKREQ_DIVSEL : 0);
-        return ret ? ret
-                   : ckc_mmio_poll32(addr, SSC_CHGCLKREQ_DIVSELACK,
-                                     div == 1 ? SSC_CHGCLKREQ_DIVSELACK : 0);
+        ret = ckc_cpu1_set_div(clk, div);
+        break;
     }
+
+    return ret;
 }
 
 static int ckc_mux_set(const struct ckc_clock *clk, uint32_t old_sel, uint32_t sel)
 {
     uint32_t mask = ckc_mux_descs[clk->sfr_type].mask << clk->bit;
+    uint32_t ack = (sel != 0U) ? SSC_CHGCLKREQ_ACK : 0U;
     uintptr_t addr = ckc_clock_get_addr(clk);
     int ret;
 
     if (clk->sfr_type == CKC_MUX_CPU1) {
         ret = ckc_reg_modify(addr, mask, sel);
-        return ret ? ret : ckc_mmio_poll32(addr, SSC_CHGCLKREQ_ACK, sel ? SSC_CHGCLKREQ_ACK : 0);
+        return (ret != 0) ? ret : ckc_mmio_poll32(addr, SSC_CHGCLKREQ_ACK, ack);
     }
-    if (clk->sfr_type == CKC_MUX_RTC && old_sel) {
+    if ((clk->sfr_type == CKC_MUX_RTC) && (old_sel != 0U)) {
         return -EOPNOTSUPP;
     }
     if (clk->offset == RCC_BDCR) {
@@ -351,11 +418,14 @@ static int ckc_channel_limit_ls_mcu(const struct ckc_clock *clk, int64_t rate)
 {
     const struct ckc_clock *ls_mcu = ckc_clock_get(CKC_ICN_LS_MCU);
 
-    if (clk != ckc_clock_get(CKC_ICN_HS_MCU) || rate <= CKC_LS_MCU_MAX * ckc_div_read(ls_mcu)) {
+    int64_t max_rate;
+
+    if (clk != ckc_clock_get(CKC_ICN_HS_MCU)) {
         return 0;
     }
+    max_rate = CKC_LS_MCU_MAX * (int64_t)ckc_div_read(ls_mcu);
 
-    return ckc_div_set(ls_mcu, 2);
+    return (rate > max_rate) ? ckc_div_set(ls_mcu, 2U) : 0;
 }
 
 int ckc_ctrl_set(const struct ckc_clock *clk, const struct ckc_ctrl *old,
@@ -363,16 +433,16 @@ int ckc_ctrl_set(const struct ckc_clock *clk, const struct ckc_ctrl *old,
 {
     int ret;
 
-    if (clk->type == CKC_CLK_TYPE_DIV) {
+    if (ckc_clock_get_type(clk) == CKC_CLK_TYPE_DIV) {
         return ckc_div_set(clk, choice->div);
     }
-    if (clk->type == CKC_CLK_TYPE_MUX) {
+    if (ckc_clock_get_type(clk) == CKC_CLK_TYPE_MUX) {
         return ckc_mux_set(clk, old->sel, choice->sel);
     }
 
     ret = ckc_channel_limit_ls_mcu(clk, choice->rate);
 
-    return ret ? ret : ckc_channel_set(clk, choice->sel, choice->div);
+    return (ret != 0) ? ret : ckc_channel_set(clk, choice->sel, choice->div);
 }
 
 /* A channel is switched behind its last divider, as the manual recommends. */
@@ -382,13 +452,14 @@ static int ckc_channel_set_enable(const struct ckc_clock *clk, bool enable)
     int ret;
 
     if (!enable) {
-        return clk == ckc_clock_get(CKC_ICN_HS_MCU) ? -EOPNOTSUPP
-                                                    : ckc_reg_modify(findiv, RCC_FINDIVCFGR_EN, 0);
+        return (clk == ckc_clock_get(CKC_ICN_HS_MCU))
+                   ? -EOPNOTSUPP
+                   : ckc_reg_modify(findiv, RCC_FINDIVCFGR_EN, 0U);
     }
 
-    ret = ckc_reg_update(ckc_clock_get_addr(clk), 0, RCC_XBARCFGR_EN, RCC_XBARCFGR_STS);
+    ret = ckc_reg_update(ckc_clock_get_addr(clk), 0U, RCC_XBARCFGR_EN, RCC_XBARCFGR_STS);
 
-    return ret ? ret : ckc_reg_modify(findiv, 0, RCC_FINDIVCFGR_EN);
+    return (ret != 0) ? ret : ckc_reg_modify(findiv, 0U, RCC_FINDIVCFGR_EN);
 }
 
 int ckc_ctrl_set_enable(const struct ckc_clock *clk, const struct ckc_ctrl *old, bool enable)
@@ -397,31 +468,32 @@ int ckc_ctrl_set_enable(const struct ckc_clock *clk, const struct ckc_ctrl *old,
 
     (void)old;
 
-    if (clk->type == CKC_CLK_TYPE_CHANNEL) {
+    if (ckc_clock_get_type(clk) == CKC_CLK_TYPE_CHANNEL) {
         return ckc_channel_set_enable(clk, enable);
     }
 
     mask = ckc_mux_descs[clk->sfr_type].enable;
     if (clk->offset == RCC_BDCR) {
-        return ckc_bdcr_modify(enable ? 0 : mask, enable ? mask : 0);
+        return ckc_bdcr_modify(enable ? 0U : mask, enable ? mask : 0U);
     }
 
-    return ckc_reg_modify(ckc_clock_get_addr(clk), enable ? 0 : mask, enable ? mask : 0);
+    return ckc_reg_modify(ckc_clock_get_addr(clk), enable ? 0U : mask, enable ? mask : 0U);
 }
 
 /* The peripheral gets its clock by the time the read is done. */
 int ckc_periph_set_enable(const struct ckc_clock *clk, bool enable)
 {
     uintptr_t addr = ckc_clock_get_addr(clk);
+    uint32_t mask = BIT(clk->bit);
     int ret;
 
-    ret = ckc_reg_modify(addr, enable ? 0 : BIT(clk->bit), enable ? BIT(clk->bit) : 0);
-    ckc_mmio_read32(addr);
+    ret = ckc_reg_modify(addr, enable ? 0U : mask, enable ? mask : 0U);
+    (void)ckc_mmio_read32(addr);
 
     return ret;
 }
 
 bool ckc_periph_get_enable(const struct ckc_clock *clk)
 {
-    return ckc_mmio_read32(ckc_clock_get_addr(clk)) & BIT(clk->bit);
+    return (ckc_mmio_read32(ckc_clock_get_addr(clk)) & BIT(clk->bit)) != 0U;
 }

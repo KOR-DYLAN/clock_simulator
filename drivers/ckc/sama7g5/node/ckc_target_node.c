@@ -8,9 +8,9 @@
 #define CKC_DECLARE_PMC(_id, _name, _type, _parents, _offset, _bit, _sfr_type) \
     [_id] = { .src.parents = (_parents), \
               .offset = (_offset), \
-              .type = (_type), \
-              .block_id = PMC__SFR, \
-              .num_parents = sizeof(_parents) / sizeof((_parents)[0]), \
+              .type = (uint8_t)(_type), \
+              .block_id = (uint8_t)PMC__SFR, \
+              .num_parents = (uint8_t)CKC_ARRAY_LEN(_parents), \
               .sfr_type = (_sfr_type), \
               .bit = (_bit), \
               CKC_NODE_NAME(_name) }
@@ -34,19 +34,19 @@
 static int64_t ckc_main_xtal_rate = CKC_MAIN_XTAL_RATE;
 
 /* Indexed by SCKC_CR.TD_OSCSEL */
-static const uint16_t ckc_td_slck_parents[] = {
+static const enum ckc_node_id ckc_td_slck_parents[] = {
     CKC_SLOW_RC,
     CKC_XTAL32K,
 };
 
 /* Indexed by CKGR_MOR.MOSCSEL */
-static const uint16_t ckc_mainck_parents[] = {
+static const enum ckc_node_id ckc_mainck_parents[] = {
     CKC_MAIN_RC,
     CKC_MAIN_XTAL,
 };
 
 /* Indexed by PMC_CPU_CKR.CSS */
-static const uint16_t ckc_fclk_parents[] = {
+static const enum ckc_node_id ckc_fclk_parents[] = {
     CKC_SLOW_RC,
     CKC_MAINCK,
     CKC_CPUPLL,
@@ -54,7 +54,7 @@ static const uint16_t ckc_fclk_parents[] = {
 };
 
 /* Indexed by the CSS field of PMC_MCR, PMC_PCKx or PMC_PCR, which have the same values */
-static const uint16_t ckc_mck1_mck4_parents[] = {
+static const enum ckc_node_id ckc_mck1_mck4_parents[] = {
     CKC_SLOW_RC,
     CKC_NO_PARENT,
     CKC_MAINCK,
@@ -63,7 +63,7 @@ static const uint16_t ckc_mck1_mck4_parents[] = {
     CKC_SYSPLL,
 };
 
-static const uint16_t ckc_mck3_parents[] = {
+static const enum ckc_node_id ckc_mck3_parents[] = {
     CKC_SLOW_RC,
     CKC_NO_PARENT,
     CKC_MAINCK,
@@ -74,34 +74,7 @@ static const uint16_t ckc_mck3_parents[] = {
     CKC_IMGPLL,
 };
 
-static const uint16_t ckc_pck_parents[] = {
-    CKC_SLOW_RC,
-    CKC_TD_SLCK,
-    CKC_MAINCK,
-    CKC_MCK0,
-    CKC_NO_PARENT,
-    CKC_SYSPLL,
-    CKC_DDRPLL,
-    CKC_IMGPLL,
-    CKC_BAUDPLL,
-    CKC_AUDIOPLL,
-    CKC_ETHPLL,
-};
-
-static const uint16_t ckc_gclk_sys_baud_audio_parents[] = {
-    CKC_SLOW_RC,
-    CKC_TD_SLCK,
-    CKC_MAINCK,
-    CKC_MCK0,
-    CKC_NO_PARENT,
-    CKC_SYSPLL,
-    CKC_NO_PARENT,
-    CKC_NO_PARENT,
-    CKC_BAUDPLL,
-    CKC_AUDIOPLL,
-};
-
-static const uint16_t ckc_gclk_sys_ddr_audio_parents[] = {
+static const enum ckc_node_id ckc_pck_parents[] = {
     CKC_SLOW_RC,
     CKC_TD_SLCK,
     CKC_MAINCK,
@@ -109,12 +82,39 @@ static const uint16_t ckc_gclk_sys_ddr_audio_parents[] = {
     CKC_NO_PARENT,
     CKC_SYSPLL,
     CKC_DDRPLL,
+    CKC_IMGPLL,
+    CKC_BAUDPLL,
+    CKC_AUDIOPLL,
+    CKC_ETHPLL,
+};
+
+static const enum ckc_node_id ckc_gclk_sys_baud_audio_parents[] = {
+    CKC_SLOW_RC,
+    CKC_TD_SLCK,
+    CKC_MAINCK,
+    CKC_MCK0,
+    CKC_NO_PARENT,
+    CKC_SYSPLL,
+    CKC_NO_PARENT,
+    CKC_NO_PARENT,
+    CKC_BAUDPLL,
+    CKC_AUDIOPLL,
+};
+
+static const enum ckc_node_id ckc_gclk_sys_ddr_audio_parents[] = {
+    CKC_SLOW_RC,
+    CKC_TD_SLCK,
+    CKC_MAINCK,
+    CKC_MCK0,
+    CKC_NO_PARENT,
+    CKC_SYSPLL,
+    CKC_DDRPLL,
     CKC_NO_PARENT,
     CKC_NO_PARENT,
     CKC_AUDIOPLL,
 };
 
-static const uint16_t ckc_gclk_sys_audio_parents[] = {
+static const enum ckc_node_id ckc_gclk_sys_audio_parents[] = {
     CKC_SLOW_RC,
     CKC_TD_SLCK,
     CKC_MAINCK,
@@ -127,7 +127,7 @@ static const uint16_t ckc_gclk_sys_audio_parents[] = {
     CKC_AUDIOPLL,
 };
 
-static const uint16_t ckc_gclk_sys_img_parents[] = {
+static const enum ckc_node_id ckc_gclk_sys_img_parents[] = {
     CKC_SLOW_RC,
     CKC_TD_SLCK,
     CKC_MAINCK,
@@ -138,7 +138,7 @@ static const uint16_t ckc_gclk_sys_img_parents[] = {
     CKC_IMGPLL,
 };
 
-static const uint16_t ckc_gclk_sys_baud_parents[] = {
+static const enum ckc_node_id ckc_gclk_sys_baud_parents[] = {
     CKC_SLOW_RC,
     CKC_TD_SLCK,
     CKC_MAINCK,
@@ -150,7 +150,7 @@ static const uint16_t ckc_gclk_sys_baud_parents[] = {
     CKC_BAUDPLL,
 };
 
-static const uint16_t ckc_gclk_eth_parents[] = {
+static const enum ckc_node_id ckc_gclk_eth_parents[] = {
     CKC_SLOW_RC,
     CKC_TD_SLCK,
     CKC_MAINCK,
@@ -164,7 +164,7 @@ static const uint16_t ckc_gclk_eth_parents[] = {
     CKC_ETHPLL,
 };
 
-static const uint16_t ckc_gclk_audio_eth_parents[] = {
+static const enum ckc_node_id ckc_gclk_audio_eth_parents[] = {
     CKC_SLOW_RC,
     CKC_TD_SLCK,
     CKC_MAINCK,
@@ -178,7 +178,7 @@ static const uint16_t ckc_gclk_audio_eth_parents[] = {
     CKC_ETHPLL,
 };
 
-static const uint16_t ckc_gclk_sys_img_baud_audio_eth_parents[] = {
+static const enum ckc_node_id ckc_gclk_sys_img_baud_audio_eth_parents[] = {
     CKC_SLOW_RC,
     CKC_TD_SLCK,
     CKC_MAINCK,
@@ -192,7 +192,7 @@ static const uint16_t ckc_gclk_sys_img_baud_audio_eth_parents[] = {
     CKC_ETHPLL,
 };
 
-static const uint16_t ckc_gclk_sys_img_baud_eth_parents[] = {
+static const enum ckc_node_id ckc_gclk_sys_img_baud_eth_parents[] = {
     CKC_SLOW_RC,
     CKC_TD_SLCK,
     CKC_MAINCK,
@@ -206,7 +206,7 @@ static const uint16_t ckc_gclk_sys_img_baud_eth_parents[] = {
     CKC_ETHPLL,
 };
 
-static const uint16_t ckc_gclk_slow_parents[] = {
+static const enum ckc_node_id ckc_gclk_slow_parents[] = {
     CKC_SLOW_RC,
     CKC_TD_SLCK,
 };

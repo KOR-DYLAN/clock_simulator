@@ -4,6 +4,7 @@
 #ifndef CKC_PLL_CONFIG_H
 #define CKC_PLL_CONFIG_H
 
+#include <stdbool.h>
 #include <stdint.h>
 
 /*
@@ -19,7 +20,7 @@ struct ckc_fracpll_config {
     uint16_t pll_id;       /* set by the driver, ignored as an input */
     uint16_t mul;          /* 1 to 256 */
     uint16_t div;          /* 1 to 256 */
-    uint8_t spread_en;     /* only while the PLL runs */
+    bool spread_en;        /* only while the PLL runs */
     uint8_t spread_nstep;  /* number of steps */
     uint16_t spread_step;  /* size of a step, in 1 / 2^16 */
     int64_t frac;          /* 0 to 2^22 - 1 */

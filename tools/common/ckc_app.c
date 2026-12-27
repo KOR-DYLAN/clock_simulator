@@ -177,18 +177,18 @@ const char *ckc_app_sfr_block_reg_map_name(enum ckc_sfr_block_id block_id)
     return !ckc_get_sfr_block_info(block_id, &info) ? info.reg_map_name : NULL;
 }
 
-int ckc_app_lookup_mmio_path(const char *text, enum ckc_mmio_path *path)
+int ckc_app_lookup_mmio_path(const char *text, uint32_t *path)
 {
     struct ckc_tool_mmio_path_info info;
     uint32_t idx;
 
     for (idx = 0; idx < CKC_NUM_MMIO_PATH; idx++) {
-        if (ckc_get_mmio_path_info((enum ckc_mmio_path)idx, &info)) {
+        if (ckc_get_mmio_path_info(idx, &info)) {
             continue;
         }
         if ((info.name && ckc_app_str_equal(info.name, text)) ||
             (info.alias && ckc_app_str_equal(info.alias, text))) {
-            *path = (enum ckc_mmio_path)idx;
+            *path = idx;
             return 0;
         }
     }
@@ -196,7 +196,7 @@ int ckc_app_lookup_mmio_path(const char *text, enum ckc_mmio_path *path)
     return -ERANGE;
 }
 
-const char *ckc_app_mmio_path_name(enum ckc_mmio_path path)
+const char *ckc_app_mmio_path_name(uint32_t path)
 {
     struct ckc_tool_mmio_path_info info;
 

@@ -22,7 +22,7 @@ static const struct ckc_tool_pll_field ckc_fracpll_fields[] = {
 
 static int64_t ckc_fracpll_get_ratio(const struct ckc_fracpll_config *cfg)
 {
-    return ((int64_t)cfg->mul << CKC_PLL_FRAC_BITS) + cfg->frac;
+    return ((int64_t)cfg->mul * CKC_PLL_FRAC_ONE) + cfg->frac;
 }
 
 /*

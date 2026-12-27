@@ -5,5 +5,5 @@
 
 uintptr_t rst_mmio_get_base(enum rst_sfr_block_id block_id)
 {
-    return (uint32_t)block_id < (uint32_t)RST_NUM_SFR_BLOCKS ? rst_mmio_base[block_id] : 0;
+    return ((uint32_t)block_id < (uint32_t)RST_NUM_SFR_BLOCKS) ? rst_mmio_base[block_id] : 0U;
 }

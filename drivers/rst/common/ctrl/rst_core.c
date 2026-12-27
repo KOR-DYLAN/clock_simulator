@@ -7,12 +7,12 @@
 /* Read attempts before the wait for a release gives up */
 #define RST_RELEASE_POLL_MAX 1000000U
 
-static const struct rst_lock_ops *rst_lock_ops;
+static const struct rst_lock_ops *rst_active_lock;
 
 static const struct rst_node *rst_node_get(enum rst_node_id node_id)
 {
     /* RST_INVALID_NODE_ID is negative and turns into a large unsigned value */
-    return (uint32_t)node_id < (uint32_t)NUM_RST_NODE ? &rst_node_table[node_id] : NULL;
+    return ((uint32_t)node_id < (uint32_t)NUM_RST_NODE) ? &rst_node_table[node_id] : NULL;
 }
 
 static uintptr_t rst_node_get_addr(const struct rst_node *node)
@@ -20,13 +20,18 @@ static uintptr_t rst_node_get_addr(const struct rst_node *node)
     return rst_mmio_get_base((enum rst_sfr_block_id)node->block_id) + node->offset;
 }
 
+static uint32_t rst_node_get_mask(const struct rst_node *node)
+{
+    return (uint32_t)1U << node->bit;
+}
+
 static int rst_wait_release(const struct rst_node *node)
 {
-    uint32_t mask = 1U << node->bit;
-    uint32_t released = node->active_high ? 0 : mask;
+    uint32_t mask = rst_node_get_mask(node);
+    uint32_t released = node->active_high ? 0U : mask;
     uint32_t i;
 
-    for (i = 0; i < RST_RELEASE_POLL_MAX; i++) {
+    for (i = 0U; i < RST_RELEASE_POLL_MAX; i++) {
         if ((rst_mmio_read32(rst_node_get_addr(node)) & mask) == released) {
             return 0;
         }
@@ -44,7 +49,7 @@ static int rst_wait_release(const struct rst_node *node)
  */
 void rst_set_lock_ops(const struct rst_lock_ops *ops)
 {
-    rst_lock_ops = ops;
+    rst_active_lock = ops;
 }
 
 /**
@@ -63,16 +68,16 @@ int rst_set_state(enum rst_node_id node_id, bool assert_reset)
     bool wait;
     int ret;
 
-    if (!node) {
+    if (node == NULL) {
         return -ENOENT;
     }
 
     addr = rst_node_get_addr(node);
     wait = node->slow && !assert_reset;
-    mask = 1U << node->bit;
+    mask = rst_node_get_mask(node);
 
-    if (rst_lock_ops) {
-        rst_lock_ops->lock();
+    if (rst_active_lock != NULL) {
+        rst_active_lock->lock();
     }
 
     reg = rst_mmio_read32(addr) & ~mask;
@@ -80,13 +85,13 @@ int rst_set_state(enum rst_node_id node_id, bool assert_reset)
         reg |= mask;
     }
     /* a slow release does not read back at once */
-    ret = rst_mmio_write32(addr, reg, wait ? 0 : mask);
+    ret = rst_mmio_write32(addr, reg, wait ? 0U : mask);
 
-    if (rst_lock_ops) {
-        rst_lock_ops->unlock();
+    if (rst_active_lock != NULL) {
+        rst_active_lock->unlock();
     }
 
-    return ret || !wait ? ret : rst_wait_release(node);
+    return ((ret != 0) || !wait) ? ret : rst_wait_release(node);
 }
 
 /**
@@ -101,15 +106,15 @@ int rst_get_state(enum rst_node_id node_id, bool *asserted)
     const struct rst_node *node = rst_node_get(node_id);
     bool level;
 
-    if (!asserted) {
+    if (asserted == NULL) {
         return -EINVAL;
     }
-    if (!node) {
+    if (node == NULL) {
         return -ENOENT;
     }
 
-    level = rst_mmio_read32(rst_node_get_addr(node)) & (1U << node->bit);
-    *asserted = level == node->active_high;
+    level = (rst_mmio_read32(rst_node_get_addr(node)) & rst_node_get_mask(node)) != 0U;
+    *asserted = (level == node->active_high);
 
     return 0;
 }
@@ -125,6 +130,6 @@ const char *rst_get_name(enum rst_node_id node_id)
 {
     const struct rst_node *node = rst_node_get(node_id);
 
-    return node ? node->name : NULL;
+    return (node != NULL) ? node->name : NULL;
 }
 #endif

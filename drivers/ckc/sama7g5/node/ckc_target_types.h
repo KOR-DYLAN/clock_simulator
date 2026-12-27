@@ -21,9 +21,8 @@ enum ckc_clk_type {
     CKC_CLK_TYPE_GATE       /* bus clock of a peripheral; bit: PID */
 };
 
-enum ckc_pll_id {
-    CKC_PLL_ID_FRACPLL = 0
-};
+/* PLL models */
+#define CKC_PLL_ID_FRACPLL 0U
 
 /* Highest rate of a generic clock: a number of MHz, or one of these */
 #define CKC_GCLK_MAX_NONE    0U

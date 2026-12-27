@@ -4,6 +4,7 @@
 #ifndef CKC_PLL_CONFIG_H
 #define CKC_PLL_CONFIG_H
 
+#include <stdbool.h>
 #include <stdint.h>
 
 /*
@@ -22,8 +23,8 @@ struct ckc_fracpll_config {
     uint8_t refdiv;      /* 1 to 63 */
     uint8_t postdiv1;    /* 1 to 7 */
     uint8_t postdiv2;    /* 1 to 7 */
-    uint8_t spread_en;
-    uint8_t down_spread; /* 1: the rate only moves down */
+    bool spread_en;
+    bool down_spread;    /* true: the rate only moves down */
     uint8_t spread;      /* 1 to 31 */
     uint8_t spread_div;  /* 2 to 15 */
     int64_t frac;        /* 0 to 2^24 - 1 */

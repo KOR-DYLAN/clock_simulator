@@ -8,8 +8,10 @@
 #include "ckc_sfr_block.h"
 #include "ckc_target_types.h"
 
+#define CKC_ARRAY_LEN(_array) (sizeof(_array) / sizeof((_array)[0]))
+
 /* Entry of a source select table for a select value without a source */
-#define CKC_NO_PARENT 0xFFFFU
+#define CKC_NO_PARENT CKC_INVALID_NODE_ID
 
 /**
  * struct ckc_clock - One node of the clock tree
@@ -33,8 +35,8 @@ struct ckc_clock {
     const char *name;
 #endif
     union {
-        const uint16_t *parents;
-        uint32_t parent_id;
+        const enum ckc_node_id *parents;
+        enum ckc_node_id parent_id;
         uint32_t fixed_rate;
         int64_t *external_rate;
     } src;
@@ -56,9 +58,9 @@ struct ckc_clock {
 #define CKC_DECLARE_SINGLE(_id, _name, _type, _block_id, _parent, _offset, _sfr_type, _bit) \
     [_id] = { .src.parent_id = (_parent), \
               .offset = (_offset), \
-              .type = (_type), \
-              .block_id = (_block_id), \
-              .num_parents = 1, \
+              .type = (uint8_t)(_type), \
+              .block_id = (uint8_t)(_block_id), \
+              .num_parents = 1U, \
               .sfr_type = (_sfr_type), \
               .bit = (_bit), \
               CKC_NODE_NAME(_name) }
@@ -67,37 +69,36 @@ struct ckc_clock {
 #define CKC_DECLARE_SELECT(_id, _name, _type, _block_id, _parents, _offset, _sfr_type) \
     [_id] = { .src.parents = (_parents), \
               .offset = (_offset), \
-              .type = (_type), \
-              .block_id = (_block_id), \
-              .num_parents = sizeof(_parents) / sizeof((_parents)[0]), \
+              .type = (uint8_t)(_type), \
+              .block_id = (uint8_t)(_block_id), \
+              .num_parents = (uint8_t)CKC_ARRAY_LEN(_parents), \
               .sfr_type = (_sfr_type), \
               CKC_NODE_NAME(_name) }
 
 #define CKC_DECLARE_PLL(_id, _name, _block_id, _parent, _offset, _pll_id) \
     CKC_DECLARE_SINGLE(_id, _name, CKC_CLK_TYPE_PLL, _block_id, _parent, _offset, _pll_id, 0)
 
-#define CKC_DECLARE_MUX(_id, _name, _block_id, _parents, _offset, _sfr_type) \
-    CKC_DECLARE_SELECT(_id, _name, CKC_CLK_TYPE_MUX, _block_id, _parents, _offset, _sfr_type)
-
 #define CKC_DECLARE_DIV(_id, _name, _block_id, _parent, _offset, _sfr_type) \
     CKC_DECLARE_SINGLE(_id, _name, CKC_CLK_TYPE_DIV, _block_id, _parent, _offset, _sfr_type, 0)
-
-#define CKC_DECLARE_GATE(_id, _name, _block_id, _parent, _offset, _sfr_type) \
-    CKC_DECLARE_SINGLE(_id, _name, CKC_CLK_TYPE_GATE, _block_id, _parent, _offset, _sfr_type, 0)
 
 #define CKC_DECLARE_GATE_MASK(_id, _name, _block_id, _parent, _offset, _bit, _sfr_type) \
     CKC_DECLARE_SINGLE(_id, _name, CKC_CLK_TYPE_GATE, _block_id, _parent, _offset, _sfr_type, _bit)
 
 #define CKC_DECLARE_FIXED(_id, _name, _rate) \
-    [_id] = { .src.fixed_rate = (_rate), .type = CKC_CLK_TYPE_FIXED, CKC_NODE_NAME(_name) }
+    [_id] = { .src.fixed_rate = (_rate), .type = (uint8_t)CKC_CLK_TYPE_FIXED, CKC_NODE_NAME(_name) }
 
 #define CKC_DECLARE_EXTERNAL(_id, _name, _rate_ptr) \
     [_id] = { .src.external_rate = (_rate_ptr), \
-              .type = CKC_CLK_TYPE_EXTERNAL, \
+              .type = (uint8_t)CKC_CLK_TYPE_EXTERNAL, \
               CKC_NODE_NAME(_name) }
 
 /* Indexed by the node id; <chipset>/node/ckc_target_node.c */
 extern const struct ckc_clock ckc_clock_table[NUM_CKC_NODE];
+
+static inline enum ckc_clk_type ckc_clock_get_type(const struct ckc_clock *clk)
+{
+    return (enum ckc_clk_type)clk->type;
+}
 
 /* NULL for an unknown node */
 const struct ckc_clock *ckc_clock_get(enum ckc_node_id node_id);

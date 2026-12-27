@@ -9,9 +9,9 @@
 #define CKC_DECLARE_SOURCES(_id, _name, _type, _block_id, _parents, _offset, _sfr_type, _bit) \
     [_id] = { .src.parents = (_parents), \
               .offset = (_offset), \
-              .type = (_type), \
-              .block_id = (_block_id), \
-              .num_parents = sizeof(_parents) / sizeof((_parents)[0]), \
+              .type = (uint8_t)(_type), \
+              .block_id = (uint8_t)(_block_id), \
+              .num_parents = (uint8_t)CKC_ARRAY_LEN(_parents), \
               .sfr_type = (_sfr_type), \
               .bit = (_bit), \
               CKC_NODE_NAME(_name) }
@@ -23,8 +23,10 @@
     CKC_DECLARE_SOURCES(_id, _name, CKC_CLK_TYPE_MUX, RCC__SFR, _parents, _offset, _sfr_type, _bit)
 
 /* Source select without a switch: a field of one or two bits */
-#define CKC_MUX(_id, _name, _parents, _offset, _width, _bit) \
-    CKC_DECLARE_RCC_MUX(_id, _name, _parents, _offset, CKC_MUX_##_width##BIT, _bit)
+#define CKC_MUX1(_id, _name, _parents, _offset, _bit) \
+    CKC_DECLARE_RCC_MUX(_id, _name, _parents, _offset, CKC_MUX_1BIT, _bit)
+#define CKC_MUX2(_id, _name, _parents, _offset, _bit) \
+    CKC_DECLARE_RCC_MUX(_id, _name, _parents, _offset, CKC_MUX_2BIT, _bit)
 
 /* The PLLs of the RCC start with their first register. */
 #define CKC_DECLARE_FRACPLL(_id, _name, _parent, _offset) \
@@ -47,85 +49,85 @@ static int64_t ckc_audioclk_rate;
 
 /* Highest rates in MHz, by channel number */
 const uint16_t ckc_channel_max_mhz[CKC_NUM_CHANNELS] = {
-    400, 200, 600, 400, 300, 400, 600, 100, /*  0 */
-    100, 100, 133, 200, 200, 100, 100, 133, /*  8 */
-    200, 133, 133, 133, 100, 100, 100, 133, /* 16 */
-    133, 133, 133, 314,  27, 333,  20,  27, /* 24 */
-     27,  64,  25,  64, 133, 133, 133, 133, /* 32 */
-    100, 100, 133,  64, 200, 400, 133, 133, /* 40 */
-    133, 133, 200, 200, 200, 200, 125, 125, /* 48 */
-    200,  24,  24, 600,  50, 160, 160, 400, /* 56 */
+    400U, 200U, 600U, 400U, 300U, 400U, 600U, 100U, /*  0 */
+    100U, 100U, 133U, 200U, 200U, 100U, 100U, 133U, /*  8 */
+    200U, 133U, 133U, 133U, 100U, 100U, 100U, 133U, /* 16 */
+    133U, 133U, 133U, 314U,  27U, 333U,  20U,  27U, /* 24 */
+     27U,  64U,  25U,  64U, 133U, 133U, 133U, 133U, /* 32 */
+    100U, 100U, 133U,  64U, 200U, 400U, 133U, 133U, /* 40 */
+    133U, 133U, 200U, 200U, 200U, 200U, 125U, 125U, /* 48 */
+    200U,  24U,  24U, 600U,  50U, 160U, 160U, 400U, /* 56 */
 };
 
-static const uint16_t ckc_pll_ref_parents[] = { CKC_HSI, CKC_HSE, CKC_MSI };
+static const enum ckc_node_id ckc_pll_ref_parents[] = { CKC_HSI, CKC_HSE, CKC_MSI };
 
 /* Channels: all of them take PLL4 to PLL8 and the HSI. */
 #define CKC_CHANNEL_PLLS CKC_PLL4, CKC_PLL5, CKC_PLL6, CKC_PLL7, CKC_PLL8
 
-static const uint16_t ckc_bus_parents[] = {
+static const enum ckc_node_id ckc_bus_parents[] = {
     CKC_CHANNEL_PLLS, CKC_HSI, CKC_HSE, CKC_MSI,
 };
 
-static const uint16_t ckc_low_parents[] = {
+static const enum ckc_node_id ckc_low_parents[] = {
     CKC_CHANNEL_PLLS, CKC_HSI, CKC_NO_PARENT, CKC_NO_PARENT, CKC_NO_PARENT, CKC_NO_PARENT,
     CKC_NO_PARENT, CKC_NO_PARENT, CKC_NO_PARENT, CKC_LSI, CKC_LSE,
 };
 
-static const uint16_t ckc_osc_parents[] = {
+static const enum ckc_node_id ckc_osc_parents[] = {
     CKC_CHANNEL_PLLS, CKC_HSI, CKC_HSE, CKC_MSI, CKC_HSI_KER, CKC_HSE_KER, CKC_MSI_KER,
 };
 
-static const uint16_t ckc_audio_osc_parents[] = {
+static const enum ckc_node_id ckc_audio_osc_parents[] = {
     CKC_CHANNEL_PLLS, CKC_HSI, CKC_HSE, CKC_MSI, CKC_HSI_KER, CKC_HSE_KER, CKC_MSI_KER,
     CKC_NO_PARENT, CKC_AUDIOCLK,
 };
 
-static const uint16_t ckc_hsi_parents[] = {
+static const enum ckc_node_id ckc_hsi_parents[] = {
     CKC_CHANNEL_PLLS, CKC_HSI, CKC_NO_PARENT, CKC_NO_PARENT, CKC_HSI_KER,
 };
 
-static const uint16_t ckc_hsi_msi_parents[] = {
+static const enum ckc_node_id ckc_hsi_msi_parents[] = {
     CKC_CHANNEL_PLLS, CKC_HSI, CKC_NO_PARENT, CKC_MSI, CKC_HSI_KER, CKC_NO_PARENT, CKC_MSI_KER,
 };
 
-static const uint16_t ckc_audio_parents[] = {
+static const enum ckc_node_id ckc_audio_parents[] = {
     CKC_CHANNEL_PLLS, CKC_HSI, CKC_HSE, CKC_MSI, CKC_HSI_KER, CKC_HSE_KER, CKC_MSI_KER,
     CKC_SPDIFRX_SYMB, CKC_AUDIOCLK,
 };
 
-static const uint16_t ckc_hse_parents[] = {
+static const enum ckc_node_id ckc_hse_parents[] = {
     CKC_CHANNEL_PLLS, CKC_HSI, CKC_HSE, CKC_NO_PARENT, CKC_NO_PARENT, CKC_HSE_KER,
 };
 
-static const uint16_t ckc_pll_parents[] = {
+static const enum ckc_node_id ckc_pll_parents[] = {
     CKC_CHANNEL_PLLS, CKC_HSI,
 };
 
-static const uint16_t ckc_hsi_hse_parents[] = {
+static const enum ckc_node_id ckc_hsi_hse_parents[] = {
     CKC_CHANNEL_PLLS, CKC_HSI, CKC_HSE, CKC_NO_PARENT, CKC_HSI_KER, CKC_HSE_KER,
 };
 
-static const uint16_t ckc_mco_parents[] = {
+static const enum ckc_node_id ckc_mco_parents[] = {
     CKC_CHANNEL_PLLS, CKC_HSI, CKC_HSE, CKC_MSI, CKC_HSI_KER, CKC_HSE_KER, CKC_MSI_KER,
     CKC_SPDIFRX_SYMB, CKC_AUDIOCLK, CKC_LSI, CKC_LSE,
 };
 
 /* Source selects behind the channels. The other source of the MCO pins is a test signal. */
-static const uint16_t ckc_cpu1_parents[] = { CKC_PLL1, CKC_CPU1_EXT };
-static const uint16_t ckc_rtc_parents[] = { CKC_NO_PARENT, CKC_LSE, CKC_LSI, CKC_HSE_RTC };
-static const uint16_t ckc_d3per_parents[] = { CKC_MSI_KER, CKC_LSI, CKC_LSE };
-static const uint16_t ckc_systick_parents[] = { CKC_LSI, CKC_LSE };
-static const uint16_t ckc_mco1_parents[] = { CKC_KER_MCO1, CKC_NO_PARENT };
-static const uint16_t ckc_mco2_parents[] = { CKC_KER_MCO2, CKC_NO_PARENT };
-static const uint16_t ckc_adc12_parents[] = { CKC_KER_ADC12, CKC_ICN_LS_MCU };
-static const uint16_t ckc_adc3_parents[] = { CKC_KER_ADC3, CKC_ICN_LS_MCU, CKC_KER_ADC12 };
-static const uint16_t ckc_dts_parents[] = { CKC_HSI_KER, CKC_HSE_KER, CKC_MSI_KER };
-static const uint16_t ckc_usb2phy1_parents[] = { CKC_KER_USB2PHY1, CKC_HSE_KER };
-static const uint16_t ckc_usb2phy2_parents[] = { CKC_KER_USB2PHY2, CKC_HSE_KER };
-static const uint16_t ckc_usb3pciephy_parents[] = { CKC_KER_USB3PCIEPHY, CKC_HSE_KER };
-static const uint16_t ckc_dsiphy_parents[] = { CKC_KER_DSIPHY, CKC_HSE };
-static const uint16_t ckc_dsi_byte_parents[] = { CKC_NO_PARENT, CKC_KER_LTDC };
-static const uint16_t ckc_lvdsphy_parents[] = { CKC_KER_LVDSPHY, CKC_HSE_KER };
+static const enum ckc_node_id ckc_cpu1_parents[] = { CKC_PLL1, CKC_CPU1_EXT };
+static const enum ckc_node_id ckc_rtc_parents[] = { CKC_NO_PARENT, CKC_LSE, CKC_LSI, CKC_HSE_RTC };
+static const enum ckc_node_id ckc_d3per_parents[] = { CKC_MSI_KER, CKC_LSI, CKC_LSE };
+static const enum ckc_node_id ckc_systick_parents[] = { CKC_LSI, CKC_LSE };
+static const enum ckc_node_id ckc_mco1_parents[] = { CKC_KER_MCO1, CKC_NO_PARENT };
+static const enum ckc_node_id ckc_mco2_parents[] = { CKC_KER_MCO2, CKC_NO_PARENT };
+static const enum ckc_node_id ckc_adc12_parents[] = { CKC_KER_ADC12, CKC_ICN_LS_MCU };
+static const enum ckc_node_id ckc_adc3_parents[] = { CKC_KER_ADC3, CKC_ICN_LS_MCU, CKC_KER_ADC12 };
+static const enum ckc_node_id ckc_dts_parents[] = { CKC_HSI_KER, CKC_HSE_KER, CKC_MSI_KER };
+static const enum ckc_node_id ckc_usb2phy1_parents[] = { CKC_KER_USB2PHY1, CKC_HSE_KER };
+static const enum ckc_node_id ckc_usb2phy2_parents[] = { CKC_KER_USB2PHY2, CKC_HSE_KER };
+static const enum ckc_node_id ckc_usb3pciephy_parents[] = { CKC_KER_USB3PCIEPHY, CKC_HSE_KER };
+static const enum ckc_node_id ckc_dsiphy_parents[] = { CKC_KER_DSIPHY, CKC_HSE };
+static const enum ckc_node_id ckc_dsi_byte_parents[] = { CKC_NO_PARENT, CKC_KER_LTDC };
+static const enum ckc_node_id ckc_lvdsphy_parents[] = { CKC_KER_LVDSPHY, CKC_HSE_KER };
 
 const struct ckc_clock ckc_clock_table[NUM_CKC_NODE] = {
     CKC_DECLARE_FIXED(CKC_HSI, "hsi", 64000000),
@@ -139,14 +141,14 @@ const struct ckc_clock ckc_clock_table[NUM_CKC_NODE] = {
     CKC_DECLARE_LINK(CKC_HSE_KER, "hse_ker", CKC_HSE),
     CKC_DECLARE_LINK(CKC_MSI_KER, "msi_ker", CKC_MSI),
 
-    CKC_MUX(CKC_PLL1_REF, "pll1_ref", ckc_pll_ref_parents, RCC_MUXSELCFGR, 2, 20),
-    CKC_MUX(CKC_PLL2_REF, "pll2_ref", ckc_pll_ref_parents, RCC_MUXSELCFGR, 2, 24),
-    CKC_MUX(CKC_PLL3_REF, "pll3_ref", ckc_pll_ref_parents, RCC_MUXSELCFGR, 2, 28),
-    CKC_MUX(CKC_PLL4_REF, "pll4_ref", ckc_pll_ref_parents, RCC_MUXSELCFGR, 2, 0),
-    CKC_MUX(CKC_PLL5_REF, "pll5_ref", ckc_pll_ref_parents, RCC_MUXSELCFGR, 2, 4),
-    CKC_MUX(CKC_PLL6_REF, "pll6_ref", ckc_pll_ref_parents, RCC_MUXSELCFGR, 2, 8),
-    CKC_MUX(CKC_PLL7_REF, "pll7_ref", ckc_pll_ref_parents, RCC_MUXSELCFGR, 2, 12),
-    CKC_MUX(CKC_PLL8_REF, "pll8_ref", ckc_pll_ref_parents, RCC_MUXSELCFGR, 2, 16),
+    CKC_MUX2(CKC_PLL1_REF, "pll1_ref", ckc_pll_ref_parents, RCC_MUXSELCFGR, 20),
+    CKC_MUX2(CKC_PLL2_REF, "pll2_ref", ckc_pll_ref_parents, RCC_MUXSELCFGR, 24),
+    CKC_MUX2(CKC_PLL3_REF, "pll3_ref", ckc_pll_ref_parents, RCC_MUXSELCFGR, 28),
+    CKC_MUX2(CKC_PLL4_REF, "pll4_ref", ckc_pll_ref_parents, RCC_MUXSELCFGR, 0),
+    CKC_MUX2(CKC_PLL5_REF, "pll5_ref", ckc_pll_ref_parents, RCC_MUXSELCFGR, 4),
+    CKC_MUX2(CKC_PLL6_REF, "pll6_ref", ckc_pll_ref_parents, RCC_MUXSELCFGR, 8),
+    CKC_MUX2(CKC_PLL7_REF, "pll7_ref", ckc_pll_ref_parents, RCC_MUXSELCFGR, 12),
+    CKC_MUX2(CKC_PLL8_REF, "pll8_ref", ckc_pll_ref_parents, RCC_MUXSELCFGR, 16),
 
     CKC_DECLARE_PLL(CKC_PLL1, "pll1", SSC__SFR, CKC_PLL1_REF, SSC_PLL_FREQ1, CKC_PLL_ID_CPUPLL),
     CKC_DECLARE_FRACPLL(CKC_PLL2, "pll2", CKC_PLL2_REF, RCC_PLL_CFGR1(2)),
@@ -238,17 +240,17 @@ const struct ckc_clock ckc_clock_table[NUM_CKC_NODE] = {
     CKC_DECLARE_RCC_MUX(CKC_RTC_SEL, "rtc_sel", ckc_rtc_parents,  RCC_BDCR,     CKC_MUX_RTC, 16),
     CKC_DECLARE_RCC_MUX(CKC_MCO1,    "mco1",    ckc_mco1_parents, RCC_MCO1CFGR, CKC_MUX_MCO, 0),
     CKC_DECLARE_RCC_MUX(CKC_MCO2,    "mco2",    ckc_mco2_parents, RCC_MCO2CFGR, CKC_MUX_MCO, 0),
-    CKC_MUX(CKC_D3PER,           "d3per",           ckc_d3per_parents,       RCC_D3DCR, 2, 16),
-    CKC_MUX(CKC_CPU3_SYSTICK,    "cpu3_systick",    ckc_systick_parents,     RCC_BDCR,  1, 25),
-    CKC_MUX(CKC_ADC12_SEL,       "adc12_sel",       ckc_adc12_parents,       0x7E8,     1, 12),
-    CKC_MUX(CKC_ADC3_SEL,        "adc3_sel",        ckc_adc3_parents,        0x7EC,     2, 12),
-    CKC_MUX(CKC_DTS_SEL,         "dts_sel",         ckc_dts_parents,         0x8AC,     2, 12),
-    CKC_MUX(CKC_USB2PHY1_SEL,    "usb2phy1_sel",    ckc_usb2phy1_parents,    0x800,     1, 15),
-    CKC_MUX(CKC_USB2PHY2_SEL,    "usb2phy2_sel",    ckc_usb2phy2_parents,    0x804,     1, 15),
-    CKC_MUX(CKC_USB3PCIEPHY_SEL, "usb3pciephy_sel", ckc_usb3pciephy_parents, 0x80C,     1, 15),
-    CKC_MUX(CKC_DSIPHY_SEL,      "dsiphy_sel",      ckc_dsiphy_parents,      0x844,     1, 15),
-    CKC_MUX(CKC_DSI_BYTE_SEL,    "dsi_byte_sel",    ckc_dsi_byte_parents,    0x844,     1, 12),
-    CKC_MUX(CKC_LVDSPHY_SEL,     "lvdsphy_sel",     ckc_lvdsphy_parents,     0x850,     1, 15),
+    CKC_MUX2(CKC_D3PER,           "d3per",           ckc_d3per_parents,       RCC_D3DCR, 16),
+    CKC_MUX1(CKC_CPU3_SYSTICK,    "cpu3_systick",    ckc_systick_parents,     RCC_BDCR,  25),
+    CKC_MUX1(CKC_ADC12_SEL,       "adc12_sel",       ckc_adc12_parents,       0x7E8,     12),
+    CKC_MUX2(CKC_ADC3_SEL,        "adc3_sel",        ckc_adc3_parents,        0x7EC,     12),
+    CKC_MUX2(CKC_DTS_SEL,         "dts_sel",         ckc_dts_parents,         0x8AC,     12),
+    CKC_MUX1(CKC_USB2PHY1_SEL,    "usb2phy1_sel",    ckc_usb2phy1_parents,    0x800,     15),
+    CKC_MUX1(CKC_USB2PHY2_SEL,    "usb2phy2_sel",    ckc_usb2phy2_parents,    0x804,     15),
+    CKC_MUX1(CKC_USB3PCIEPHY_SEL, "usb3pciephy_sel", ckc_usb3pciephy_parents, 0x80C,     15),
+    CKC_MUX1(CKC_DSIPHY_SEL,      "dsiphy_sel",      ckc_dsiphy_parents,      0x844,     15),
+    CKC_MUX1(CKC_DSI_BYTE_SEL,    "dsi_byte_sel",    ckc_dsi_byte_parents,    0x844,     12),
+    CKC_MUX1(CKC_LVDSPHY_SEL,     "lvdsphy_sel",     ckc_lvdsphy_parents,     0x850,     15),
 
     CKC_GATE(CKC_PERIPH_DDRCP,       "periph_ddrcp",       CKC_ICN_DDR,                 0x4D4, 1),
     CKC_GATE(CKC_PERIPH_DDRCAPB,     "periph_ddrcapb",     CKC_ICN_APB4,                0x4D8, 1),

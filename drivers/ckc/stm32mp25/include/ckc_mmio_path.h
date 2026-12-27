@@ -4,11 +4,10 @@
 #ifndef CKC_MMIO_PATH_H
 #define CKC_MMIO_PATH_H
 
-enum ckc_mmio_path {
-    CKC_MMIO_PATH_SYSTEM = 0, /* CPU1, and non-secure code of CPU2 */
-    CKC_MMIO_PATH_SECURE,     /* secure alias, for secure code of CPU2 (Cortex-M33) */
-    CKC_NUM_MMIO_PATH
-};
+/* Bus views */
+#define CKC_MMIO_PATH_SYSTEM 0U /* CPU1, and non-secure code of CPU2 */
+#define CKC_MMIO_PATH_SECURE 1U /* secure alias, for secure code of CPU2 (Cortex-M33) */
+#define CKC_NUM_MMIO_PATH    2U
 
 /* Bus view the driver runs on; a build may override it. */
 #ifndef CKC_DEFAULT_MMIO_PATH

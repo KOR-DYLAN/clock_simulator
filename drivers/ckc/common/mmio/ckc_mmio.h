@@ -80,8 +80,10 @@ static inline int ckc_mmio_write32(uintptr_t addr, uint32_t val, uint32_t verify
     ckc_mmio_bus_write32(addr, val);
 
 #ifdef CONFIG_MMIO_READBACK
-    if (verify_mask && ((ckc_mmio_read32(addr) ^ val) & verify_mask)) {
-        return -EIO;
+    if (verify_mask != 0U) {
+        if (((ckc_mmio_read32(addr) ^ val) & verify_mask) != 0U) {
+            return -EIO;
+        }
     }
 #else
     (void)verify_mask;

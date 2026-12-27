@@ -54,7 +54,7 @@
 #define RCC_DIVR_RDY         BIT(31) /* in all of them but RCC_RTCDIVR */
 
 /* RCC: PLL2 to PLL8 */
-#define RCC_PLL_CFGR1(n)      (((n) < 4 ? 0x0540U : 0x12C0U) + 0x28U * (n))
+#define RCC_PLL_CFGR1(n)      ((((n) < 4) ? 0x0540U : 0x12C0U) + (0x28U * (uint32_t)(n)))
 #define RCC_PLLCFGR1_SSMODRST BIT(0)
 #define RCC_PLLCFGR1_PLLEN    BIT(8)
 #define RCC_PLLCFGR1_PLLRDY   BIT(24)
@@ -84,17 +84,17 @@
 /* RCC: channels. These registers and those of PLL4 to PLL8 take 32-bit accesses only. */
 #define CKC_NUM_CHANNELS     64U
 #define RCC_MUXSELCFGR       0x1000U
-#define RCC_XBAR_CFGR(x)     (0x1018U + 4U * (x))
+#define RCC_XBAR_CFGR(x)     (0x1018U + (4U * (uint32_t)(x)))
 #define RCC_XBARCFGR_SEL     GENMASK(3, 0)
 #define RCC_XBARCFGR_EN      BIT(6)
 #define RCC_XBARCFGR_STS     BIT(7)
-#define RCC_PREDIV_CFGR(x)   (0x1118U + 4U * (x))
+#define RCC_PREDIV_CFGR(x)   (0x1118U + (4U * (uint32_t)(x)))
 #define RCC_PREDIVCFGR_DIV   GENMASK(9, 0)
-#define RCC_PREDIV_SR(x)     (0x1218U + 4U * ((x) / 32U)) /* bit x % 32: change in progress */
-#define RCC_FINDIV_CFGR(x)   (0x1224U + 4U * (x))
+#define RCC_PREDIV_SR(x)     (0x1218U + (4U * ((uint32_t)(x) / 32U))) /* bit x % 32: busy */
+#define RCC_FINDIV_CFGR(x)   (0x1224U + (4U * (uint32_t)(x)))
 #define RCC_FINDIVCFGR_DIV   GENMASK(5, 0)
 #define RCC_FINDIVCFGR_EN    BIT(6)
-#define RCC_FINDIV_SR(x)     (0x1324U + 4U * ((x) / 32U)) /* bit x % 32: change in progress */
+#define RCC_FINDIV_SR(x)     (0x1324U + (4U * ((uint32_t)(x) / 32U))) /* bit x % 32: busy */
 
 /* SSC: CPU1 clock. REQ 1 takes the clock of the RCC, 0 takes PLL1. */
 #define SSC_CHGCLKREQ             0x0000U

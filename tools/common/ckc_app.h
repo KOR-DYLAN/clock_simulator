@@ -22,9 +22,9 @@ const char *ckc_app_sfr_block_title(enum ckc_sfr_block_id block_id);
 const char *ckc_app_sfr_block_reg_map_name(enum ckc_sfr_block_id block_id);
 
 /* MMIO path by name or alias, e.g. "system" or "ap". */
-int ckc_app_lookup_mmio_path(const char *text, enum ckc_mmio_path *path);
+int ckc_app_lookup_mmio_path(const char *text, uint32_t *path);
 
-const char *ckc_app_mmio_path_name(enum ckc_mmio_path path);
+const char *ckc_app_mmio_path_name(uint32_t path);
 
 /* "48000000", "48MHz", "48M", "0.5GHz", "32.768kHz", ... */
 int ckc_app_parse_rate(const char *text, int64_t *rate);

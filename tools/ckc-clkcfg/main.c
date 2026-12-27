@@ -14,12 +14,12 @@
 #define CLKCFG_TITLE_MAX 224U
 
 struct clkcfg_cli {
-    enum ckc_mmio_path path;
+    uint32_t path;
     const char *node_spec;
     const char *pll_spec;
 };
 
-static enum ckc_mmio_path clkcfg_mmio_path = CKC_DEFAULT_MMIO_PATH;
+static uint32_t clkcfg_mmio_path = CKC_DEFAULT_MMIO_PATH;
 
 static const char *clkcfg_kind_name(int info_result, const struct ckc_tool_node_info *info)
 {
@@ -57,7 +57,7 @@ static void clkcfg_usage(const char *argv0)
     ckc_app_print_clock_list();
 }
 
-static int clkcfg_parse_path(const char *arg, enum ckc_mmio_path *path)
+static int clkcfg_parse_path(const char *arg, uint32_t *path)
 {
     if (ckc_app_lookup_mmio_path(arg, path)) {
         printf("error: unknown --path\r\n");

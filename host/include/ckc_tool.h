@@ -108,7 +108,7 @@ int ckc_get_node_info(enum ckc_node_id node_id, struct ckc_tool_node_info *info)
 
 int ckc_get_sfr_block_info(enum ckc_sfr_block_id block_id, struct ckc_tool_sfr_block_info *info);
 
-int ckc_get_mmio_path_info(enum ckc_mmio_path path, struct ckc_tool_mmio_path_info *info);
+int ckc_get_mmio_path_info(uint32_t path, struct ckc_tool_mmio_path_info *info);
 
 int64_t ckc_tool_pll_load_field(const union ckc_pll_config *config,
                                 const struct ckc_tool_pll_field *field);
@@ -131,7 +131,7 @@ int ckc_setup_clock(enum ckc_node_id node_id, int64_t rate, enum ckc_node_id *pl
 int ckc_setup_pll_then_leaf(enum ckc_node_id pll_id, int64_t pll_rate, enum ckc_node_id leaf_id,
                             int64_t leaf_rate);
 
-int ckc_dump_node_regs(enum ckc_node_id node_id, enum ckc_mmio_path path,
+int ckc_dump_node_regs(enum ckc_node_id node_id, uint32_t path,
                        struct ckc_tool_reg_write *writes, uint32_t capacity, uint32_t *count);
 
 int ckc_format_reg_detail(const struct ckc_tool_reg_write *write, char *buf, uint32_t buf_size);

@@ -26,10 +26,10 @@
 #define CKC_PLL_ETH_MAX   125000000LL
 #define CKC_PLL_IO_MAX    100000000LL
 
-#define CKC_PLL_MUL_MAX   256
+#define CKC_PLL_MUL_MAX   256U
 #define CKC_PLL_DIV_MAX   256
-#define CKC_PLL_FRAC_BITS 22U
-#define CKC_PLL_FRAC_MAX  ((1LL << CKC_PLL_FRAC_BITS) - 1)
+#define CKC_PLL_FRAC_ONE  4194304LL /* 2^22 */
+#define CKC_PLL_FRAC_MAX  (CKC_PLL_FRAC_ONE - 1)
 
 /* Start-up time, and the value the data sheet recommends for PMC_PLL_ACR */
 #define CKC_PLL_START_US 50U
@@ -37,8 +37,8 @@
 
 /* Spread spectrum: a step changes the fraction by 64 * STEP and lasts one reference cycle. */
 #define CKC_PLL_SPREAD_UNIT      64
-#define CKC_PLL_SPREAD_STEP_MAX  0xFFFFU
-#define CKC_PLL_SPREAD_NSTEP_MAX 0xFFU
+#define CKC_PLL_SPREAD_STEP_MAX  0xFFFF
+#define CKC_PLL_SPREAD_NSTEP_MAX 0xFF
 #define CKC_PLL_SPREAD_FREQ      30000 /* modulation frequency the driver aims at */
 
 #endif /* CKC_TARGET_PLL_SPEC_H */
