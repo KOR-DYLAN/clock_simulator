@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "subsystem": "rcc",
+  "clocks": [
+    { "node": "hse", "rate": "40MHz", "enable": true },
+    { "node": "pll2_ref", "parent": "hse" },
+    { "node": "pll4_ref", "parent": "hse" },
+    { "node": "pll5_ref", "parent": "hse" },
+    { "node": "pll6_ref", "parent": "hse" },
+    { "node": "pll7_ref", "parent": "hse" },
+    { "node": "pll2", "pll": { "rate": "600MHz" }, "enable": true },
+    { "node": "pll4", "pll": { "rate": "1200MHz" }, "enable": true },
+    { "node": "pll5", "pll": { "rate": "532MHz" }, "enable": true },
+    { "node": "pll6", "pll": { "rate": "500MHz" }, "enable": true },
+    { "node": "pll7", "pll": { "rate": "196608000Hz" }, "enable": true },
+    { "node": "icn_hs_mcu", "rate": "400MHz" },
+    { "node": "icn_apb1", "rate": "100MHz" },
+    { "node": "ker_usart2_uart4", "rate": "100MHz", "enable": true },
+    { "node": "ker_ospi1", "rate": "133MHz", "enable": true },
+    { "node": "ker_sdmmc1", "rate": "200MHz", "enable": true },
+    { "node": "ker_eth1_ethsw", "rate": "125MHz", "enable": true },
+    { "node": "periph_usart2", "enable": true },
+    { "node": "periph_ospi1", "enable": true },
+    { "node": "periph_sdmmc1", "enable": true }
+  ]
+}

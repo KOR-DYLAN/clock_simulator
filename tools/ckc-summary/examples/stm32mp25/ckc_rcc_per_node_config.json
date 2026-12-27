@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "subsystem": "rcc",
+  "clocks": [
+    { "node": "hse", "rate": "40MHz", "enable": true },
+    { "node": "pll4_ref", "parent": "hse" },
+    { "node": "pll7_ref", "parent": "hse" },
+    {
+      "node": "pll4",
+      "pll": { "refdiv": 1, "fbdiv": 30, "postdiv1": 1, "postdiv2": 1 },
+      "enable": true
+    },
+    {
+      "node": "pll7",
+      "pll": { "refdiv": 1, "fbdiv": 34, "frac": 6818260, "postdiv1": 7, "postdiv2": 1 },
+      "enable": true
+    },
+    { "node": "icn_hs_mcu", "mux": 0, "div": 3 },
+    { "node": "icn_apb1", "div": 2 },
+    { "node": "ker_sdmmc1", "parent": "pll4", "div": 6, "enable": true },
+    { "node": "ker_sai1_mdf1", "parent": "pll7", "div": 16, "enable": true },
+    { "node": "periph_sdmmc1", "enable": true },
+    { "node": "periph_sai1", "enable": true }
+  ]
+}
