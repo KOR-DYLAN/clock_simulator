@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "subsystem": "pmc",
+  "clocks": [
+    { "node": "main_xtal", "rate": "24MHz", "enable": true },
+    { "node": "mainck", "parent": "main_xtal" },
+    { "node": "syspll", "pll": { "mul": 50, "frac": 0, "div": 3 }, "enable": true },
+    {
+      "node": "audiopll",
+      "pll": { "mul": 40, "frac": 4026532, "div": 5 },
+      "enable": true
+    },
+    { "node": "mck1", "mux": 5, "div": 2, "enable": true },
+    { "node": "mck4", "parent": "syspll", "div": 1, "enable": true },
+    { "node": "audiopll_io", "div": 40, "enable": true },
+    { "node": "gclk_i2smcc0", "parent": "audiopll", "div": 16, "enable": true },
+    { "node": "periph_i2smcc0", "enable": true }
+  ]
+}

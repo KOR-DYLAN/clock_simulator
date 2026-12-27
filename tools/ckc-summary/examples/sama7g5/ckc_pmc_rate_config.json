@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "subsystem": "pmc",
+  "clocks": [
+    { "node": "main_xtal", "rate": "24MHz", "enable": true },
+    { "node": "mainck", "parent": "main_xtal" },
+    { "node": "cpupll", "pll": { "rate": "1GHz" }, "enable": true },
+    { "node": "syspll", "pll": { "rate": "400MHz" }, "enable": true },
+    { "node": "ddrpll", "pll": { "rate": "533MHz" }, "enable": true },
+    { "node": "imgpll", "pll": { "rate": "266MHz" }, "enable": true },
+    { "node": "ethpll", "pll": { "rate": "125MHz" }, "enable": true },
+    { "node": "fclk", "rate": "1GHz" },
+    { "node": "mck0", "rate": "200MHz" },
+    { "node": "mck1", "rate": "200MHz", "enable": true },
+    { "node": "mck3", "rate": "266MHz", "enable": true },
+    { "node": "mck4", "rate": "400MHz", "enable": true },
+    { "node": "gclk_flexcom0", "rate": "50MHz", "enable": true },
+    { "node": "periph_flexcom0", "enable": true },
+    { "node": "pck0", "rate": "24MHz", "enable": true }
+  ]
+}
