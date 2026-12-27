@@ -1,4 +1,4 @@
-# 드라이버 사용
+# Driver 사용
 
 ```c
 #include "ckc.h"
@@ -14,11 +14,11 @@ if (ret) {
 }
 ```
 
-함수는 성공하면 0, 실패하면 음수 errno를 반환한다. 코드별 의미는 `ckc.h`와 `rst.h`의 첫 주석에
+함수는 성공하면 0, 실패하면 음수 errno를 반환한다. 코드별 의미는 `ckc.h`와 `rst.h`의 첫 Comment에
 있다.
 
-**잠금:** 여러 태스크, 인터럽트 또는 코어에서 드라이버를 호출하면 `ckc_set_lock_ops()`와
-`rst_set_lock_ops()`로 잠금 함수를 등록한다.
+**Lock:** 여러 Task, Interrupt 또는 Core에서 Driver를 호출하면 `ckc_set_lock_ops()`와
+`rst_set_lock_ops()`로 Lock 함수를 등록한다.
 
 ```c
 static const struct ckc_lock_ops lock_ops = {
@@ -29,47 +29,47 @@ static const struct ckc_lock_ops lock_ops = {
 ckc_set_lock_ops(&lock_ops);
 ```
 
-잠금은 레지스터의 읽기-수정-쓰기 한 번(또는 외부 입력 주파수의 64비트 접근 한 번)만 감싸며, 중첩되거나
-지연, PLL 잠금 대기를 포함하지 않는다. 여러 코어에서 호출하면 인터럽트를 막는 스핀락이 필요하다.
-STM32MP25처럼 클럭과 리셋 비트가 같은 레지스터에 있는 칩셋에서는 두 드라이버에 같은 잠금을 등록해야 한다.
-여러 단계로 된 동작(예: 같은 PLL의 주파수 변경)을 동시에 부르는 것까지 막지는 않으므로, 같은 노드는 한
+Lock은 Register의 read-modify-write 한 번(또는 외부 입력 주파수의 64-bit 접근 한 번)만 감싸며, 중첩되거나
+Delay, PLL Lock 대기를 포함하지 않는다. 여러 Core에서 호출하면 Interrupt를 막는 Spinlock이 필요하다.
+STM32MP25처럼 Clock과 Reset Bit가 같은 Register에 있는 Chipset에서는 두 Driver에 같은 Lock을 등록해야 한다.
+여러 단계로 된 동작(예: 같은 PLL의 주파수 변경)을 동시에 부르는 것까지 막지는 않으므로, 같은 Node는 한
 곳에서만 제어해야 한다.
 
-**PLL 재설정:** 칩셋에 따라 PLL을 재설정하는 동안 그 PLL에서 나오는 클럭이 끊긴다. 이런 칩셋에서는
-호출 전에 계속 동작해야 할 클럭을 다른 소스로 옮겨야 한다. 자세한 조건은 칩셋의 `ckc_node.h`에 있다.
+**PLL 재설정:** Chipset에 따라 PLL을 재설정하는 동안 그 PLL에서 나오는 Clock이 끊긴다. 이런 Chipset에서는
+호출 전에 계속 동작해야 할 Clock을 다른 Source로 옮겨야 한다. 자세한 조건은 Chipset의 `ckc_node.h`에 있다.
 
-## 컴파일 정의
+## Compile Definition
 
-보드 빌드에 드라이버 소스를 직접 넣을 때 쓰는 정의다. CMake 빌드에서는 옵션이 대신 설정한다.
+Board Build에 Driver의 Source Code를 직접 넣을 때 쓰는 정의다. CMake Build에서는 Option이 대신 설정한다.
 
 | 정의 | 의미 |
 | --- | --- |
-| `CONFIG_NODE_NAMES` | 노드 이름과 `ckc_get_name()`, `rst_get_name()`을 포함. 구조체 배치가 달라지므로 모든 소스에 똑같이 정의해야 한다. |
-| `CONFIG_MMIO_ACCESSORS` | 레지스터 접근을 `ckc_mmio_bus_read32()`와 `ckc_mmio_bus_write32()`로 바꿔, 외부에서 구현한 함수를 쓴다. 시뮬레이션에서만 사용한다. |
+| `CONFIG_NODE_NAMES` | Node 이름과 `ckc_get_name()`, `rst_get_name()`을 포함. struct Layout이 달라지므로 모든 Source File에 똑같이 정의해야 한다. |
+| `CONFIG_MMIO_ACCESSORS` | Register 접근을 `ckc_mmio_bus_read32()`와 `ckc_mmio_bus_write32()`로 바꿔, 외부에서 구현한 함수를 쓴다. Simulation에서만 사용한다. |
 | `CONFIG_MMIO_READBACK` | 쓴 값을 다시 읽어 확인하고, 다르면 `-EIO` 반환 |
-| `CONFIG_MMIO_FENCE` | 메모리 배리어로 쓸 함수의 이름. GNU 인라인 어셈블러가 없는 컴파일러에서 정의한다. MSVC 빌드는 CMake가 설정한다. |
-| `CKC_DEFAULT_MMIO_PATH` | 레지스터를 보는 버스. 기본값은 칩셋의 `ckc_mmio_path.h`에 있음 |
+| `CONFIG_MMIO_FENCE` | Memory Barrier로 쓸 함수의 이름. GNU Inline Assembler가 없는 Compiler에서 정의한다. MSVC Build는 CMake가 설정한다. |
+| `CKC_DEFAULT_MMIO_PATH` | Register를 보는 Bus. 기본값은 Chipset의 `ckc_mmio_path.h`에 있음 |
 
-## 드라이버 구조
+## Driver 구조
 
-드라이버는 공통 코드(`common/`)와 칩셋별 코드(`<칩셋>/`)로 나누고, 그 안을 다시 기능별로
+Driver는 공통 코드(`common/`)와 Chipset별 코드(`<chip>/`)로 나누고, 그 안을 다시 기능별로
 나눈다.
 
-| `drivers/ckc/` 아래 | `common/` | `<칩셋>/` |
+| `drivers/ckc/` 아래 | `common/` | `<chip>/` |
 | --- | --- | --- |
-| `include/` | | 노드 번호, 레지스터 블록 번호, 버스 뷰, PLL 설정 구조체 |
-| `node/` | 노드 표 조회: 노드, 부모, 레지스터 주소 | 클럭 트리 전체를 담은 상수 표, 노드 종류 |
-| `pll/` | PLL 함수 선언 | PLL 공통 순서, PLL 모델별 계산과 레지스터 사양 |
-| `ctrl/` | 공개 API, 인자 검사, 잠금, 트리 탐색, 소스와 분주 선택, 주파수 한계 검사 | 소스 선택, 분주기, 게이트, 발진기의 레지스터 제어 |
-| `mmio/` | 레지스터 접근, 필드 변경, 완료 대기 | 레지스터 오프셋, 블록 주소 |
+| `include/` | | Node 번호, Register Block 번호, Bus View, PLL 설정 struct |
+| `node/` | Node Table 조회: Node, Parent, Register 주소 | Clock Tree 전체를 담은 Constant Table, Node 종류 |
+| `pll/` | PLL 함수 선언 | PLL 공통 순서, PLL Model별 계산과 Register 사양 |
+| `ctrl/` | 공개 API, Argument 검사, Lock, Tree 탐색, Source와 Divider 선택, 주파수 한계 검사 | Source 선택, Divider, gate, Oscillator의 Register 제어 |
+| `mmio/` | Register 접근, Field 변경, 완료 대기 | Register Offset, Block 주소 |
 
 `drivers/rst/`도 같은 구조이며 `pll/`이 없고, 제어 코드는 모두 공통이라 `ctrl/`은 `common/`에만 있다.
 
-공통 제어 코드 `common/ctrl/ckc_target.c`는 칩셋이 구현한 `ckc_ctrl.h`, `ckc_osc.h`, `ckc_pll.h`의 함수로
-레지스터를 다룬다. 칩셋 디렉터리에 공통 파일과 이름이 같은 파일이 있으면 그 파일이 공통 파일을 대신한다.
-이 구조에 맞지 않는 칩셋은 `<칩셋>/ctrl/ckc_target.c`를 직접 두고 `ckc_target.h`를 구현하면 된다. CMake를
-쓰지 않는 보드 빌드에서도 이때는 공통 파일을 빼야 한다. `host/`에도 같은 규칙을 적용한다.
+공통 제어 코드 `common/ctrl/ckc_target.c`는 Chipset이 구현한 `ckc_ctrl.h`, `ckc_osc.h`, `ckc_pll.h`의 함수로
+Register를 다룬다. Chipset Directory에 공통 파일과 이름이 같은 파일이 있으면 그 파일이 공통 파일을 대신한다.
+이 구조에 맞지 않는 Chipset은 `<chip>/ctrl/ckc_target.c`를 직접 두고 `ckc_target.h`를 구현하면 된다. CMake를
+쓰지 않는 Board Build에서도 이때는 공통 파일을 빼야 한다. `host/`에도 같은 규칙을 적용한다.
 
-칩셋마다 다른 PLL 설정은 `drivers/ckc/<칩셋>/include/ckc_pll_config.h`의 `union ckc_pll_config`에
-정의한다. 도구는 이 구조체를 직접 알지 못하며, `host/<칩셋>/ckc_tool_pll.c`의 필드 표를 통해 이름, 범위,
-주파수 식을 읽는다. JSON 설정의 `"pll"`에 쓰는 이름도 이 표의 필드 이름이다.
+Chipset마다 다른 PLL 설정은 `drivers/ckc/<chip>/include/ckc_pll_config.h`의 `union ckc_pll_config`에
+정의한다. Tool은 이 struct를 직접 알지 못하며, `host/<chip>/ckc_tool_pll.c`의 Field Table을 통해 이름, 범위,
+주파수 Formula를 읽는다. JSON 설정의 `"pll"`에 쓰는 이름도 이 표의 Field 이름이다.
