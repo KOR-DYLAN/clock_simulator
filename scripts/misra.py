@@ -243,6 +243,39 @@ def check_switch(file, code):
                 yield Finding("16.3", file, line_of(code, match.start()), "clause ends with return")
 
 
+def check_exits(file, code):
+    """15.4 and 15.5; the first one counts continue as well, which misra.py and the rule do not."""
+    for match in functions(code).values():
+        body, start = match.group(2), match.start(2)
+        returns = [m.start() for m in re.finditer(r"\breturn\b", body)]
+        for pos in returns[:-1]:
+            yield Finding("15.5", file, line_of(code, start + pos), "more than one return")
+        if returns and not re.fullmatch(r"return\b[^;]*;\s*", body[returns[-1]:]):
+            yield Finding("15.5", file, line_of(code, start + returns[-1]), "return before the end")
+
+        blocks, kind, depth = [], "", 0    # blocks: [kind, exits] of the open braces
+        for token in re.finditer(r"\b(?:for|while|do|switch|break|continue)\b|[(){};]", body):
+            text = token.group()
+            if text in ("break", "continue"):
+                kinds = ("loop", "switch") if text == "break" else ("loop",)
+                block = next(b for b in reversed(blocks) if b[0] in kinds)
+                block[1] += 1
+                if block[0] == "loop" and block[1] > 1:
+                    yield Finding("15.4", file, line_of(code, start + token.start()),
+                                  "more than one break or continue in a loop")
+            elif text in "()":
+                depth += 1 if text == "(" else -1
+            elif text == "{":
+                blocks.append([kind, 0])
+                kind = ""
+            elif text == "}":
+                blocks.pop()
+            elif text != ";":
+                kind = "switch" if text == "switch" else "loop"
+            elif depth == 0:
+                kind = ""
+
+
 def check_side_effects(file, code, registers):
     """13.5: a register is volatile."""
     for match in re.finditer(r"&&|\|\|", code):
@@ -275,6 +308,7 @@ def run_script(chip, allowed):
     for file, code in codes.items():
         found.update(check_text(file, code, allowed))
         found.update(check_switch(file, code))
+        found.update(check_exits(file, code))
         found.update(check_side_effects(file, code, registers))
     return found
 
@@ -312,8 +346,6 @@ def is_everywhere(finding, results):
 def find_exception(finding, rules):
     rule, file, line, _ = finding
     text = source_line(file, line)
-    if rule in rules["disapplied"]:
-        return rules["disapplied"][rule]["id"]
     for group in ("deviations", "false_positives"):
         for name, entry in rules[group].items():
             if rule in entry["rules"] and re.search(entry["code"], text) and \

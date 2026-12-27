@@ -184,8 +184,8 @@ rules:
   "15.1":  {category: advisory, about: no goto, check: misra}
   "15.2":  {category: required, about: goto jumps forward, check: misra}
   "15.3":  {category: required, about: goto jumps to its own or an enclosing block, check: misra}
-  "15.4":  {category: advisory, about: one break at most ends a loop, check: misra}
-  "15.5":  {category: advisory, about: a function has one exit at its end, check: misra, status: disapplied, see: early_return}
+  "15.4":  {category: advisory, about: one break at most ends a loop, check: {misra: true, script: true}, note: "stricter here: a loop has one break or continue, not one of each"}
+  "15.5":  {category: advisory, about: a function has one exit at its end, check: {misra: true, script: true}, note: "applied although MISRA C:2025 has dropped it"}
   "15.6":  {category: required, about: bodies of loops and selections have braces, check: misra}
   "15.7":  {category: required, about: if ... else if ends with else, check: misra}
 
@@ -315,14 +315,6 @@ implementation:
 # Exceptions. The checker accepts a finding only when rule, file and code match one of these, and
 # tells which entries match nothing any more. code is a regular expression for the line, or, for a
 # name, the declaration. No required or mandatory rule has an exception for the code itself.
-disapplied:
-  "15.5":
-    id: early_return
-    reason: >
-      A function checks its arguments first and returns at once. With one exit, every check would add
-      a level of nesting or a status variable, which hides the normal path. MISRA C:2025 has taken the
-      rule out for this reason. Every function with a result returns one on all paths (17.4).
-
 deviations:
   status_int:
     rules: ["D4.6"]
