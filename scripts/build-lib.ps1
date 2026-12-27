@@ -3,11 +3,13 @@
 # Build the DLLs of clk_sim/ on Windows, with LLVM (clang) or MSVC (cl) and the Windows SDK.
 #
 # Needs CMake, Ninja, Visual Studio or its Build Tools (C++ tools and Windows SDK) and, for clang,
-# LLVM. They need not be in PATH; see windows-env.ps1.
+# LLVM. They need not be in PATH; see windows-env.ps1. clang-sdk needs no Visual Studio, only LLVM,
+# the Windows SDK, CMake and Ninja; it builds the DLLs but no programs, for x64 and arm64.
 #
 # Usage:
 #   .\scripts\build-lib.ps1                     # clang, for the architecture of this PC
 #   .\scripts\build-lib.ps1 -Toolchain msvc     # cl.exe
+#   .\scripts\build-lib.ps1 -Toolchain clang-sdk    # clang without Visual Studio
 #   .\scripts\build-lib.ps1 -Arch x64           # x64, arm64 or x86
 #   .\scripts\build-lib.ps1 -Targets @("<CHIP>")      # default: every chip in drivers\ckc
 #   .\scripts\build-lib.ps1 -BuildType Debug
@@ -18,7 +20,7 @@
 
 [CmdletBinding()]
 param(
-    [ValidateSet("clang", "msvc")]
+    [ValidateSet("clang", "msvc", "clang-sdk")]
     [string]$Toolchain = "clang",
     [ValidateSet("", "x64", "arm64", "x86")]
     [string]$Arch = "",
@@ -57,9 +59,20 @@ if ($Generator -like "Visual Studio*") {
     throw "Use a Ninja generator: -Toolchain has no effect on $Generator"
 }
 if (-not $Arch) { $Arch = Get-HostArch }
+if ($Toolchain -eq "clang-sdk") {
+    if ($Apps) { throw "-Apps needs the C runtime of Visual C++: use -Toolchain clang or msvc" }
+    if ($Arch -eq "x86") { throw "-Toolchain clang-sdk builds for x64 and arm64 only" }
+}
 
 function Invoke-Build {
-    Import-VcEnvironment $Arch
+    if ($Toolchain -eq "clang-sdk") {
+        $sdk = Get-WindowsSdk $Arch
+        Write-Host "Windows SDK: $($sdk.Dir) $($sdk.Version)"
+        # In a developer prompt the linker would also look here.
+        $env:LIB = $null
+    } else {
+        Import-VcEnvironment $Arch
+    }
 
     $cmake = Find-CMake
     if (-not $cmake) { throw "cmake not found" }
@@ -72,11 +85,20 @@ function Invoke-Build {
     }
 
     $cc = $CCompiler
-    if ($Toolchain -eq "clang") {
+    if ($Toolchain -ne "msvc") {
         if (-not $cc) { $cc = Find-Clang }
         if (-not $cc) { throw "clang not found; install LLVM (winget install LLVM.LLVM)" }
         $triple = @{ x64 = "x86_64"; arm64 = "aarch64"; x86 = "i686" }[$Arch] + "-pc-windows-msvc"
-        $toolArgs += "-DCMAKE_C_COMPILER_TARGET=$triple"
+        if ($Toolchain -eq "clang-sdk") {
+            $toolArgs += @(
+                "-DCMAKE_TOOLCHAIN_FILE=$RootDir\cmake\windows-sdk.cmake",
+                "-DWINSDK_DIR=$($sdk.Dir)",
+                "-DWINSDK_VERSION=$($sdk.Version)",
+                "-DWINSDK_ARCH=$Arch"
+            )
+        } else {
+            $toolArgs += "-DCMAKE_C_COMPILER_TARGET=$triple"
+        }
     } elseif (-not $cc) {
         $cc = (Get-Command cl.exe -CommandType Application | Select-Object -First 1).Source
     }

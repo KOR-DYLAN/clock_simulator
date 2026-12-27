@@ -92,6 +92,27 @@ function Import-VcEnvironment([string]$Arch) {
         "and a Windows SDK with the Visual Studio Installer.")
 }
 
+# The newest Windows SDK with the libraries of $Arch: its directory and version. Needs no Visual Studio.
+function Get-WindowsSdk([string]$Arch) {
+    foreach ($key in @("HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows Kits\Installed Roots",
+                       "HKLM:\SOFTWARE\Microsoft\Windows Kits\Installed Roots")) {
+        $root = (Get-ItemProperty $key -ErrorAction SilentlyContinue).KitsRoot10
+        if (-not $root) { continue }
+        $version = Get-ChildItem -Directory (Join-Path $root "Lib") -ErrorAction SilentlyContinue |
+            Where-Object {
+                $_.Name -match '^\d+(\.\d+){3}$' -and
+                (Test-Path "$($_.FullName)\ucrt\$Arch\ucrt.lib") -and
+                (Test-Path "$($_.FullName)\um\$Arch\kernel32.lib") -and
+                (Test-Path "$root\Include\$($_.Name)\ucrt\stdio.h") -and
+                (Test-Path "$root\Include\$($_.Name)\um\windows.h")
+            } | Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1
+        if ($version) {
+            return @{ Dir = $root.TrimEnd("\").Replace("\", "/"); Version = $version.Name }
+        }
+    }
+    throw "No Windows SDK for $Arch found; install it (desktop C++ headers and libraries)"
+}
+
 # Path of a program in one of the Visual Studio installations, as patterns for Find-Program
 function Get-VsProgramPath([string]$RelativePath) {
     Get-VsInstallPath | ForEach-Object { Join-Path $_ $RelativePath }

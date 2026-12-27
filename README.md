@@ -130,20 +130,22 @@ make lib                   # 모든 칩의 공유 라이브러리: build/lib/dis
 
 ### Windows: LLVM(clang) 또는 MSVC + Windows SDK
 
-| 필요한 것 | clang | msvc |
-| --- | :-: | :-: |
-| Visual Studio 또는 Build Tools의 C++ 빌드 도구(대상 아키텍처용)와 Windows SDK | O | O |
-| CMake, Ninja (Visual Studio에 포함된 것도 됨) | O | O |
-| LLVM (`winget install LLVM.LLVM`) | O | |
+`scripts\build-lib.ps1`의 `-Toolchain`으로 고릅니다.
 
-clang도 MSVC의 C 런타임 헤더와 라이브러리를 씁니다. Windows SDK에는 이것이 없으므로 LLVM과 SDK만으로는
-빌드할 수 없습니다.
+| | `clang` (기본값) | `msvc` | `clang-sdk` |
+| --- | :-: | :-: | :-: |
+| Visual Studio 또는 Build Tools의 C++ 빌드 도구(대상 아키텍처용) | O | O | |
+| Windows SDK, CMake, Ninja | O | O | O |
+| LLVM | O | | O |
+| 만드는 것 | DLL, 도구 | DLL, 도구 | DLL만 |
+| `-Arch` | x64, arm64, x86 | x64, arm64, x86 | x64, arm64 |
 
 ```powershell
-.\scripts\build-lib.ps1                    # clang, 이 PC의 아키텍처. 모든 칩의 DLL: build\lib\dist\lib
-.\scripts\build-lib.ps1 -Toolchain msvc    # cl.exe
-.\scripts\build-lib.ps1 -Arch x64          # x64, arm64, x86
-.\scripts\build-lib.ps1 -Apps              # 도구도 함께: build\lib\dist\bin\<칩>
+.\scripts\build-lib.ps1                         # clang, 이 PC의 아키텍처. 모든 칩의 DLL: build\lib\dist\lib
+.\scripts\build-lib.ps1 -Toolchain msvc         # cl.exe
+.\scripts\build-lib.ps1 -Toolchain clang-sdk    # Visual Studio 없이
+.\scripts\build-lib.ps1 -Arch x64               # 다른 아키텍처
+.\scripts\build-lib.ps1 -Apps                   # 도구도 함께: build\lib\dist\bin\<칩>
 ```
 
 일반 PowerShell에서 실행하면 됩니다. 스크립트가 Visual Studio, SDK, LLVM, CMake, Ninja를 찾아
@@ -152,7 +154,22 @@ clang도 MSVC의 C 런타임 헤더와 라이브러리를 씁니다. Windows SDK
 
 실행 정책 때문에 막히면 `powershell -ExecutionPolicy Bypass -File scripts\build-lib.ps1`로 실행합니다.
 
-CMake를 직접 실행할 때는 대상 아키텍처의 개발자 프롬프트에서:
+#### Visual Studio 없이 빌드하기 (`clang-sdk`)
+
+```powershell
+winget install LLVM.LLVM Kitware.CMake Ninja-build.Ninja Microsoft.WindowsSDK.10.0.26100
+```
+
+Windows SDK에는 C 라이브러리(UCRT)는 있지만 Visual C++에 딸린 C 런타임(`vcruntime.h`, `msvcrt.lib`)은 없습니다.
+DLL에 필요한 만큼만 `clk_sim/winsdk/`가 대신합니다. 만들어진 DLL은 Windows에 들어 있는 UCRT와 `KERNEL32.dll`만
+쓰므로 Visual C++ 재배포 패키지가 필요 없습니다. 프로그램의 시작 코드는 없어서 도구와 테스트는 만들 수 없습니다.
+
+`clk_sim/`이나 `host/`에서 새로운 C 함수를 쓰면 이 빌드에서만 선언이나 심볼이 없다는 오류가 날 수 있습니다. 그때는
+`clk_sim/winsdk/`에 추가합니다.
+
+#### CMake를 직접 실행하기
+
+`clang`과 `msvc`는 대상 아키텍처의 개발자 프롬프트에서 실행합니다.
 
 ```powershell
 cmake -G Ninja -DCMAKE_C_COMPILER=clang -DCLOCK_TARGET=<칩> -S . -B build\<칩>    # MSVC는 clang 대신 cl

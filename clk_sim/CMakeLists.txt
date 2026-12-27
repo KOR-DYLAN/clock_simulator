@@ -24,7 +24,10 @@ target_compile_definitions(${_lib} PRIVATE
 )
 target_link_libraries(${_lib} PRIVATE ckc_tool)
 
-if(MINGW)
+if(WINSDK_DIR)
+    # LLVM and the Windows SDK only; see cmake/windows-sdk.cmake.
+    target_sources(${_lib} PRIVATE winsdk/winsdk_rt.c)
+elseif(MINGW)
     # The name MSVC gives it, and no DLLs of the compiler beside it.
     set_target_properties(${_lib} PROPERTIES PREFIX "")
     target_link_options(${_lib} PRIVATE -static -Wl,--exclude-all-symbols)
