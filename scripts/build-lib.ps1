@@ -1,15 +1,17 @@
 # SPDX-License-Identifier: BSD-3-Clause
 #
-# Build the DLLs of clk_sim/ on Windows, with LLVM (clang) or MSVC (cl) and the Windows SDK.
+# Build the DLLs of clk_sim/ on Windows, with LLVM (clang), MSVC (cl) or MinGW-w64.
 #
 # Needs CMake, Ninja, Visual Studio or its Build Tools (C++ tools and Windows SDK) and, for clang,
-# LLVM. They need not be in PATH; see windows-env.ps1. clang-sdk needs no Visual Studio, only LLVM,
-# the Windows SDK, CMake and Ninja; it builds the DLLs but no programs, for x64 and arm64.
+# LLVM. They need not be in PATH; see windows-env.ps1. Two toolchains need no Visual Studio:
+#   clang-sdk   LLVM and the Windows SDK; builds the DLLs but no programs, for x64 and arm64
+#   mingw       GCC or clang of MSYS2 or llvm-mingw, and no Windows SDK either
 #
 # Usage:
 #   .\scripts\build-lib.ps1                     # clang, for the architecture of this PC
 #   .\scripts\build-lib.ps1 -Toolchain msvc     # cl.exe
 #   .\scripts\build-lib.ps1 -Toolchain clang-sdk    # clang without Visual Studio
+#   .\scripts\build-lib.ps1 -Toolchain mingw    # MinGW-w64
 #   .\scripts\build-lib.ps1 -Arch x64           # x64, arm64 or x86
 #   .\scripts\build-lib.ps1 -Targets @("<CHIP>")      # default: every chip in drivers\ckc
 #   .\scripts\build-lib.ps1 -BuildType Debug
@@ -20,14 +22,14 @@
 
 [CmdletBinding()]
 param(
-    [ValidateSet("clang", "msvc", "clang-sdk")]
+    [ValidateSet("clang", "msvc", "clang-sdk", "mingw")]
     [string]$Toolchain = "clang",
     [ValidateSet("", "x64", "arm64", "x86")]
     [string]$Arch = "",
     [string[]]$Targets = @(),
     [string]$BuildType = "MinSizeRel",
     [string]$Generator = "Ninja",
-    [string]$CCompiler = "",        # path of another clang.exe or cl.exe
+    [string]$CCompiler = "",        # path of another clang.exe, cl.exe or gcc.exe
     [string[]]$CMakeFlags = @(),
     [switch]$Apps,
     [switch]$Clean
@@ -60,7 +62,7 @@ if ($Generator -like "Visual Studio*") {
 }
 if (-not $Arch) { $Arch = Get-HostArch }
 if ($Toolchain -eq "clang-sdk") {
-    if ($Apps) { throw "-Apps needs the C runtime of Visual C++: use -Toolchain clang or msvc" }
+    if ($Apps) { throw "-Apps needs a C runtime: use -Toolchain mingw, clang or msvc" }
     if ($Arch -eq "x86") { throw "-Toolchain clang-sdk builds for x64 and arm64 only" }
 }
 
@@ -70,6 +72,10 @@ function Invoke-Build {
         Write-Host "Windows SDK: $($sdk.Dir) $($sdk.Version)"
         # In a developer prompt the linker would also look here.
         $env:LIB = $null
+    } elseif ($Toolchain -eq "mingw") {
+        $mingw = Find-MinGw $Arch
+        # The compiler of MSYS2 loads DLLs from there.
+        $env:PATH = "$($mingw.Bin);$env:PATH"
     } else {
         Import-VcEnvironment $Arch
     }
@@ -85,7 +91,10 @@ function Invoke-Build {
     }
 
     $cc = $CCompiler
-    if ($Toolchain -ne "msvc") {
+    if ($Toolchain -eq "mingw") {
+        if (-not $cc) { $cc = $mingw.CC }
+        if ($mingw.RC) { $toolArgs += "-DCMAKE_RC_COMPILER=$($mingw.RC.Replace('\', '/'))" }
+    } elseif ($Toolchain -ne "msvc") {
         if (-not $cc) { $cc = Find-Clang }
         if (-not $cc) { throw "clang not found; install LLVM (winget install LLVM.LLVM)" }
         $triple = @{ x64 = "x86_64"; arm64 = "aarch64"; x86 = "i686" }[$Arch] + "-pc-windows-msvc"
@@ -144,7 +153,9 @@ function Invoke-Build {
         }
 
         # Ninja Multi-Config adds a directory for the build type.
-        foreach ($file in @("clk_sim_$l.dll", "clk_sim_$l.lib")) {
+        $files = @("clk_sim_$l.dll")
+        if ($Toolchain -ne "mingw") { $files += "clk_sim_$l.lib" }
+        foreach ($file in $files) {
             $built = @($file, "$BuildType\$file") |
                 ForEach-Object { Join-Path $tBuild "lib\$_" } |
                 Where-Object { Test-Path $_ } | Select-Object -First 1

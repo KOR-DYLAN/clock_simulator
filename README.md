@@ -130,22 +130,25 @@ make lib                   # 모든 칩의 공유 라이브러리: build/lib/dis
 
 `make help`가 나머지 변수를 보여 줍니다.
 
-### Windows: LLVM(clang) 또는 MSVC + Windows SDK
+### Windows: LLVM(clang), MSVC 또는 MinGW-w64
 
 `scripts\build-lib.ps1`의 `-Toolchain`으로 고릅니다.
 
-| | `clang` (기본값) | `msvc` | `clang-sdk` |
-| --- | :-: | :-: | :-: |
-| Visual Studio 또는 Build Tools의 C++ 빌드 도구(대상 아키텍처용) | O | O | |
-| Windows SDK, CMake, Ninja | O | O | O |
-| LLVM | O | | O |
-| 만드는 것 | DLL, 도구 | DLL, 도구 | DLL만 |
-| `-Arch` | x64, arm64, x86 | x64, arm64, x86 | x64, arm64 |
+| | `clang` (기본값) | `msvc` | `clang-sdk` | `mingw` |
+| --- | :-: | :-: | :-: | :-: |
+| Visual Studio 또는 Build Tools의 C++ 빌드 도구(대상 아키텍처용) | O | O | | |
+| Windows SDK | O | O | O | |
+| CMake, Ninja | O | O | O | O |
+| LLVM | O | | O | |
+| MSYS2 또는 llvm-mingw | | | | O |
+| 만드는 것 | DLL, 도구 | DLL, 도구 | DLL만 | DLL, 도구 |
+| `-Arch` | x64, arm64, x86 | x64, arm64, x86 | x64, arm64 | x64, arm64, x86 |
 
 ```powershell
 .\scripts\build-lib.ps1                         # clang, 이 PC의 아키텍처. 모든 칩의 DLL: build\lib\dist\lib
 .\scripts\build-lib.ps1 -Toolchain msvc         # cl.exe
 .\scripts\build-lib.ps1 -Toolchain clang-sdk    # Visual Studio 없이
+.\scripts\build-lib.ps1 -Toolchain mingw        # Visual Studio와 Windows SDK 없이
 .\scripts\build-lib.ps1 -Arch x64               # 다른 아키텍처
 .\scripts\build-lib.ps1 -Apps                   # 도구도 함께: build\lib\dist\bin\<칩>
 ```
@@ -156,7 +159,7 @@ make lib                   # 모든 칩의 공유 라이브러리: build/lib/dis
 
 실행 정책 때문에 막히면 `powershell -ExecutionPolicy Bypass -File scripts\build-lib.ps1`로 실행합니다.
 
-#### Visual Studio 없이 빌드하기 (`clang-sdk`)
+#### Visual Studio 없이 빌드하기: LLVM과 Windows SDK (`clang-sdk`)
 
 ```powershell
 winget install LLVM.LLVM Kitware.CMake Ninja-build.Ninja Microsoft.WindowsSDK.10.0.26100
@@ -168,6 +171,25 @@ DLL에 필요한 만큼만 `clk_sim/winsdk/`가 대신합니다. 만들어진 DL
 
 `clk_sim/`이나 `host/`에서 새로운 C 함수를 쓰면 이 빌드에서만 선언이나 심볼이 없다는 오류가 날 수 있습니다. 그때는
 `clk_sim/winsdk/`에 추가합니다.
+
+#### Visual Studio 없이 빌드하기: MinGW-w64 (`mingw`)
+
+MSYS2의 GCC나 clang을 씁니다. MSYS2가 `C:\msys64`에 없으면 환경 변수 `MSYS2_ROOT`로 알려 줍니다.
+
+```sh
+pacman -S mingw-w64-ucrt-x86_64-{gcc,cmake,ninja}            # x64
+pacman -S mingw-w64-clang-aarch64-{clang,cmake,ninja}        # arm64
+```
+
+llvm-mingw(`winget install MartinStorsjo.LLVM-MinGW.UCRT`)가 `PATH`에 있으면 그것을 먼저 씁니다. DLL과 도구는
+컴파일러의 DLL 없이 실행됩니다.
+
+MSYS2의 셸(UCRT64, CLANGARM64)에서는 Linux와 같은 명령을 쓸 수 있습니다. `make`가 필요합니다(`pacman -S make`).
+
+```sh
+make test TARGET=<칩>
+make lib                   # 그 환경용 DLL: build/lib/dist
+```
 
 #### CMake를 직접 실행하기
 

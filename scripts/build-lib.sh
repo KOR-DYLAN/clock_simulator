@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-3-Clause
 #
-# Build the shared libraries of clk_sim/ on Linux/macOS, also for Windows (MinGW-w64).
+# Build the shared libraries of clk_sim/ on Linux/macOS, also for Windows (MinGW-w64). In a shell of
+# MSYS2 (UCRT64, CLANGARM64, ...) it builds the DLLs of that environment.
 #
 # Usage:
 #   scripts/build-lib.sh                          # build every chip in drivers/ckc/
@@ -95,7 +96,10 @@ for t in ${TARGETS}; do
     if [ -n "${WINDOWS}" ]; then
         cp "${BUILD}/${t}/lib/clk_sim_${l}.dll" "${DIST}/lib/"
     else
-        cp "${BUILD}/${t}/lib/libclk_sim_${l}.so" "${DIST}/lib/"
+        case "${MSYSTEM:-}" in
+            "") cp "${BUILD}/${t}/lib/libclk_sim_${l}.so" "${DIST}/lib/" ;;
+            *) cp "${BUILD}/${t}/lib/clk_sim_${l}.dll" "${DIST}/lib/" ;;
+        esac
     fi
 done
 

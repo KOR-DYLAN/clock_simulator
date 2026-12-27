@@ -3,7 +3,8 @@
 # Find the build tools on Windows. Dot-sourced by build-lib.ps1; defines functions only.
 #
 # Nothing has to be in PATH: Visual Studio is found with vswhere, LLVM, CMake and Ninja in PATH, in
-# their usual directories or in Visual Studio.
+# their usual directories, in Visual Studio or in MSYS2. MSYS2 is found in its usual directories or
+# with the environment variable MSYS2_ROOT.
 
 # Architecture of the machine, also from an emulated PowerShell: x64, arm64 or x86
 function Get-HostArch {
@@ -89,7 +90,8 @@ function Import-VcEnvironment([string]$Arch) {
         return
     }
     throw ("No Visual Studio or Build Tools with the C++ tools for $Arch. Add 'MSVC C++ $Arch build tools' " +
-        "and a Windows SDK with the Visual Studio Installer.")
+        "and a Windows SDK with the Visual Studio Installer, or build without Visual Studio: " +
+        "-Toolchain clang-sdk or mingw.")
 }
 
 # The newest Windows SDK with the libraries of $Arch: its directory and version. Needs no Visual Studio.
@@ -118,13 +120,40 @@ function Get-VsProgramPath([string]$RelativePath) {
     Get-VsInstallPath | ForEach-Object { Join-Path $_ $RelativePath }
 }
 
+# Programs of an MSYS2 environment, as patterns for Find-Program
+function Get-Msys2ProgramPath([string[]]$Environments, [string]$Name) {
+    foreach ($root in @($env:MSYS2_ROOT, "$env:SystemDrive\msys64", "$env:SystemDrive\tools\msys64")) {
+        if (-not $root) { continue }
+        foreach ($environment in $Environments) { "$root\$environment\bin\$Name" }
+    }
+}
+
+# MinGW-w64 with GCC or clang, of MSYS2 or llvm-mingw: the paths of the C and the resource compiler
+function Find-MinGw([string]$Arch) {
+    $cpu = @{ x64 = "x86_64"; arm64 = "aarch64"; x86 = "i686" }[$Arch]
+    $environments = @{ x64 = @("ucrt64", "clang64", "mingw64"); arm64 = @("clangarm64"); x86 = @("mingw32") }[$Arch]
+    foreach ($name in @("gcc", "clang")) {
+        $cc = Find-Program "$cpu-w64-mingw32-$name.exe" @(Get-Msys2ProgramPath $environments "$cpu-w64-mingw32-$name.exe")
+        if (-not $cc) { continue }
+        $bin = Split-Path $cc
+        $rc = Find-Program "$bin\$cpu-w64-mingw32-windres.exe" @("$bin\windres.exe")
+        return @{ CC = $cc; RC = $rc; Bin = $bin }
+    }
+    $package = @{ x64 = "ucrt-x86_64-gcc"; arm64 = "clang-aarch64-clang"; x86 = "i686-gcc" }[$Arch]
+    throw ("No MinGW-w64 for $Arch found. In MSYS2: pacman -S mingw-w64-$package " +
+        "(set MSYS2_ROOT if it is not in C:\msys64), or winget install MartinStorsjo.LLVM-MinGW.UCRT")
+}
+
 function Find-CMake {
     Find-Program "cmake.exe" (@("$env:ProgramFiles\CMake\bin\cmake.exe") +
-        @(Get-VsProgramPath "Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe"))
+        @(Get-VsProgramPath "Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe") +
+        @(Get-Msys2ProgramPath @("clangarm64", "ucrt64", "clang64", "mingw64") "cmake.exe"))
 }
 
 function Find-Ninja {
-    Find-Program "ninja.exe" @(Get-VsProgramPath "Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja\ninja.exe")
+    Find-Program "ninja.exe" (
+        @(Get-VsProgramPath "Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja\ninja.exe") +
+        @(Get-Msys2ProgramPath @("clangarm64", "ucrt64", "clang64", "mingw64") "ninja.exe"))
 }
 
 function Find-Clang {
