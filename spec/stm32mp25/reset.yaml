@@ -1,0 +1,224 @@
+# SPDX-License-Identifier: BSD-3-Clause
+#
+# STM32MP23/25: resets, taken from the reference manual. See clock.yaml for the conventions.
+
+document: {title: "STM32MP23/25xx Reference Manual", number: "RM0457 Rev 5",
+           vendor: STMicroelectronics}
+
+blocks:
+  RCC: {base: 0x44200000, base_secure: 0x54200000, page: [233, 243]}
+
+# Internal reset lines and what asserts them.
+reset_lines:
+  por_rstn: {cause: "VDD too low"}
+  bor_rstn: {cause: "VDD below the brownout level"}
+  vcore_rstn: {cause: "VDDCORE too low, exit from Standby"}
+  vcpu_rstn: {cause: "VDDCPU too low"}
+  vgpu_rstn: {cause: "VDDGPU too low"}
+  por_vsw_rstn: {cause: "VSW too low"}
+  app_rstn: {from: [NRST pin, por_rstn, bor_rstn, iwdg1..5, SYSRST, "HSE failure (CSS)",
+                    "RETRAM CRC or ECC error"]}
+  sys_rstn: {from: [app_rstn, vcore_rstn, "vcpu_rstn unless D1 leaves Standby"]}
+  vsw_rstn: {from: [por_vsw_rstn, BDCR.VSWRST]}
+  dbg_rstn: {from: [vcore_rstn, DBGCFGR.DBGRST, "debugger request"]}
+  cpu1_rstn: {from: [C1RST, "D1 leaves DStandby"]}
+  cpu2_rstn: {from: [C2RST]}
+  page: [943, 944, 945, 946, 947, 948]
+
+# Bits that software sets to start a reset. The hardware clears them, except VSWRST.
+system_resets:
+  SYSRST: {register: RCC_GRSTCSETR, bit: 0, scope: "whole system"}
+  C1RST: {register: RCC_C1RSTCSETR, bit: 0, scope: "CPU1, IWDG1, IWDG2"}
+  C1P1RST: {register: RCC_C1P1RSTCSETR, bit: 1, scope: "core 1 of CPU1"}
+  C1P1PORRST: {register: RCC_C1P1RSTCSETR, bit: 0, scope: "core 1 of CPU1, power-on reset"}
+  C2RST: {register: RCC_C2RSTCSETR, bit: 0, scope: "CPU2, IWDG3, IWDG4"}
+  C3RST: {register: RCC_C3CFGR, bit: 0, scope: "CPU3, IWDG5", self_clearing: false,
+          asserted_after_reset: true}
+  VSWRST: {register: RCC_BDCR, bit: 31, scope: "backup domain: RTC and RCC_BDCR",
+           self_clearing: false}
+  page: [946, 1090, 1091, 1092, 1110, 1133]
+
+cpu1_reset_from_cpu2:
+  - "RCC_CPUBOOTCR.BOOT_CPU1 = 0"
+  - "RCC_C1RSTCSETR.C1RST = 1"
+  - "poll RCC_C1RSTCSETR.C1RST until it is 0"
+  - "RCC_CPUBOOTCR.BOOT_CPU1 = 1"
+
+# Which watchdogs may reset the system. Set these before starting a watchdog.
+watchdog_resets:
+  IWDG1: {set: RCC_IWDGC1CFGSETR, clear: RCC_IWDGC1CFGCLRR, bit: 0, owner: CPU1}
+  IWDG2: {set: RCC_IWDGC1CFGSETR, clear: RCC_IWDGC1CFGCLRR, bit: 2, owner: CPU1}
+  IWDG3: {set: RCC_IWDGC2CFGSETR, clear: RCC_IWDGC2CFGCLRR, bit: 0, owner: CPU2}
+  IWDG4: {set: RCC_IWDGC2CFGSETR, clear: RCC_IWDGC2CFGCLRR, bit: 2, owner: CPU2}
+  IWDG5: {set: RCC_IWDGC3CFGSETR, clear: RCC_IWDGC3CFGCLRR, bit: 0, owner: CPU3}
+  page: [946, 947]
+
+# Minimum length of the reset pulse on the pins, 0 to 31 ms. 0: about 20 us from the pad.
+reset_pins:
+  NRST: {length: RCC_RDCR.MRD, unit: ms}
+  NRSTC1MS: {length: RCC_C1MSRDCR.C1MSRD, unit: ms, assert: RCC_C1MSRDCR.C1MSRST}
+  page: [949, 950, 951]
+
+# Cause of the last reset. Write 1 to clear. The flags stay until software clears them.
+status:
+  system:
+    register: RCC_HWRSTSCLRR
+    flags: {PORRSTF: 0, BORRSTF: 1, PADRSTF: 2, HCSSRSTF: 3, VCORERSTF: 4, SYSC1RSTF: 5,
+            SYSC2RSTF: 6, IWDG1SYSRSTF: 7, IWDG2SYSRSTF: 8, IWDG3SYSRSTF: 9, IWDG4SYSRSTF: 10,
+            IWDG5SYSRSTF: 11, RETCRCERRRSTF: 12, RETECCFAILCRCRSTF: 13, RETECCFAILRESTRSTF: 14}
+  cpu1:
+    register: RCC_C1HWRSTSCLRR
+    flags: {VCPURSTF: 0, C1RSTF: 1, C1P1RSTF: 2}
+  cpu2:
+    register: RCC_C2HWRSTSCLRR
+    flags: {C2RSTF: 0}
+  # Copies kept by the boot code: set and clear registers per CPU.
+  boot: {cpu1: [RCC_C1BOOTRSTSSETR, RCC_C1BOOTRSTSCLRR],
+         cpu2: [RCC_C2BOOTRSTSSETR, RCC_C2BOOTRSTSCLRR]}
+  page: [953, 954, 955, 956, 1092, 1095, 1096]
+
+# RCC registers that sys_rstn does not reset, or not always.
+register_reset_exceptions:
+  por_rstn: [RCC_HWRSTSCLRR, RCC_C1HWRSTSCLRR, RCC_C2HWRSTSCLRR, RCC_RDCR]
+  app_rstn: [RCC_LEGBOOTCR, RCC_STBYBOOTCR, RCC_IWDGC1CFGSETR, RCC_IWDGC1CFGCLRR,
+             RCC_IWDGC2CFGSETR, RCC_IWDGC2CFGCLRR, RCC_IWDGC3CFGSETR, RCC_IWDGC3CFGCLRR]
+  vsw_rstn: [RCC_BDCR]
+  vgpu_rstn: ["RCC_PLL3CFGR1..7"]
+  # Depends on how the D3 domain is supplied and clocked.
+  d3_domain: [RCC_MSICFGR, RCC_D3DCR, RCC_D3DSR, RCC_LPSRAM1CFGR, RCC_LPSRAM2CFGR,
+              RCC_LPSRAM3CFGR, RCC_GPIOZCFGR, RCC_LPDMACFGR, RCC_HSEMCFGR, RCC_IPCC2CFGR,
+              RCC_RTCCFGR, RCC_LPTIM3CFGR, RCC_LPTIM4CFGR, RCC_LPTIM5CFGR, RCC_SPI8CFGR,
+              RCC_LPUART1CFGR, RCC_I2C8CFGR, RCC_I3C4CFGR, RCC_ADF1CFGR, RCC_C3CFGR,
+              RCC_IWDG5CFGR, RCC_WWDG2CFGR]
+  page: [951, 952, 953]
+
+# Reset bits of the peripherals: 1 holds the block in reset, 0 releases it. Software does both.
+# read_back: the reset is slow; after releasing it, read the bit until it is 0.
+peripheral_reset_rules:
+  - "Turn the peripheral clock on before asserting the reset."
+  - "GPU: the PLL3 reference must be slower than the GPU and RCC bus clocks."
+
+peripheral_resets:
+  DDRCP: {register: RCC_DDRCPCFGR, bit: 0, asserted_after_reset: true}
+  DDRCAPB: {register: RCC_DDRCAPBCFGR, bit: 0, asserted_after_reset: true}
+  DDRPHYCAPB: {register: RCC_DDRPHYCAPBCFGR, bit: 0, asserted_after_reset: true}
+  DDRCFG: {register: RCC_DDRCFGR, bit: 0, asserted_after_reset: true}
+  OSPI1DLL: {register: RCC_OSPI1CFGR, bit: 16, asserted_after_reset: false}
+  OTFDEC1: {register: RCC_OSPI1CFGR, bit: 8, asserted_after_reset: false}
+  OSPI1: {register: RCC_OSPI1CFGR, bit: 0, asserted_after_reset: false}
+  OSPI2DLL: {register: RCC_OSPI2CFGR, bit: 16, asserted_after_reset: false}
+  OTFDEC2: {register: RCC_OSPI2CFGR, bit: 8, asserted_after_reset: false}
+  OSPI2: {register: RCC_OSPI2CFGR, bit: 0, asserted_after_reset: false}
+  FMC: {register: RCC_FMCCFGR, bit: 0, asserted_after_reset: false}
+  DBG: {register: RCC_DBGCFGR, bit: 12, asserted_after_reset: false}
+  GPIOx: {register: RCC_GPIOxCFGR, array: {index: x, first: A, last: K, stride: 0x04},
+          bit: 0, asserted_after_reset: false}
+  GPIOZ: {register: RCC_GPIOZCFGR, bit: 0, asserted_after_reset: false}
+  HPDMA1: {register: RCC_HPDMA1CFGR, bit: 0, asserted_after_reset: false, read_back: true}
+  HPDMA2: {register: RCC_HPDMA2CFGR, bit: 0, asserted_after_reset: false, read_back: true}
+  HPDMA3: {register: RCC_HPDMA3CFGR, bit: 0, asserted_after_reset: false, read_back: true}
+  LPDMA: {register: RCC_LPDMACFGR, bit: 0, asserted_after_reset: false}
+  HSEM: {register: RCC_HSEMCFGR, bit: 0, asserted_after_reset: false}
+  IPCC1: {register: RCC_IPCC1CFGR, bit: 0, asserted_after_reset: false}
+  IPCC2: {register: RCC_IPCC2CFGR, bit: 0, asserted_after_reset: false}
+  TIM1: {register: RCC_TIM1CFGR, bit: 0, asserted_after_reset: false}
+  TIM2: {register: RCC_TIM2CFGR, bit: 0, asserted_after_reset: false}
+  TIM3: {register: RCC_TIM3CFGR, bit: 0, asserted_after_reset: false}
+  TIM4: {register: RCC_TIM4CFGR, bit: 0, asserted_after_reset: false}
+  TIM5: {register: RCC_TIM5CFGR, bit: 0, asserted_after_reset: false}
+  TIM6: {register: RCC_TIM6CFGR, bit: 0, asserted_after_reset: false}
+  TIM7: {register: RCC_TIM7CFGR, bit: 0, asserted_after_reset: false}
+  TIM8: {register: RCC_TIM8CFGR, bit: 0, asserted_after_reset: false}
+  TIM10: {register: RCC_TIM10CFGR, bit: 0, asserted_after_reset: false}
+  TIM11: {register: RCC_TIM11CFGR, bit: 0, asserted_after_reset: false}
+  TIM12: {register: RCC_TIM12CFGR, bit: 0, asserted_after_reset: false}
+  TIM13: {register: RCC_TIM13CFGR, bit: 0, asserted_after_reset: false}
+  TIM14: {register: RCC_TIM14CFGR, bit: 0, asserted_after_reset: false}
+  TIM15: {register: RCC_TIM15CFGR, bit: 0, asserted_after_reset: false}
+  TIM16: {register: RCC_TIM16CFGR, bit: 0, asserted_after_reset: false}
+  TIM17: {register: RCC_TIM17CFGR, bit: 0, asserted_after_reset: false}
+  TIM20: {register: RCC_TIM20CFGR, bit: 0, asserted_after_reset: false}
+  LPTIM1: {register: RCC_LPTIM1CFGR, bit: 0, asserted_after_reset: false}
+  LPTIM2: {register: RCC_LPTIM2CFGR, bit: 0, asserted_after_reset: false}
+  LPTIM3: {register: RCC_LPTIM3CFGR, bit: 0, asserted_after_reset: false}
+  LPTIM4: {register: RCC_LPTIM4CFGR, bit: 0, asserted_after_reset: false}
+  LPTIM5: {register: RCC_LPTIM5CFGR, bit: 0, asserted_after_reset: false}
+  SPI1: {register: RCC_SPI1CFGR, bit: 0, asserted_after_reset: false}
+  SPI2: {register: RCC_SPI2CFGR, bit: 0, asserted_after_reset: false}
+  SPI3: {register: RCC_SPI3CFGR, bit: 0, asserted_after_reset: false}
+  SPI4: {register: RCC_SPI4CFGR, bit: 0, asserted_after_reset: false}
+  SPI5: {register: RCC_SPI5CFGR, bit: 0, asserted_after_reset: false}
+  SPI6: {register: RCC_SPI6CFGR, bit: 0, asserted_after_reset: false}
+  SPI7: {register: RCC_SPI7CFGR, bit: 0, asserted_after_reset: false}
+  SPI8: {register: RCC_SPI8CFGR, bit: 0, asserted_after_reset: false}
+  SPDIFRX: {register: RCC_SPDIFRXCFGR, bit: 0, asserted_after_reset: false}
+  USART1: {register: RCC_USART1CFGR, bit: 0, asserted_after_reset: false}
+  USART2: {register: RCC_USART2CFGR, bit: 0, asserted_after_reset: false}
+  USART3: {register: RCC_USART3CFGR, bit: 0, asserted_after_reset: false}
+  UART4: {register: RCC_UART4CFGR, bit: 0, asserted_after_reset: false}
+  UART5: {register: RCC_UART5CFGR, bit: 0, asserted_after_reset: false}
+  USART6: {register: RCC_USART6CFGR, bit: 0, asserted_after_reset: false}
+  UART7: {register: RCC_UART7CFGR, bit: 0, asserted_after_reset: false}
+  UART8: {register: RCC_UART8CFGR, bit: 0, asserted_after_reset: false}
+  UART9: {register: RCC_UART9CFGR, bit: 0, asserted_after_reset: false}
+  LPUART1: {register: RCC_LPUART1CFGR, bit: 0, asserted_after_reset: false}
+  I2C1: {register: RCC_I2C1CFGR, bit: 0, asserted_after_reset: false}
+  I2C2: {register: RCC_I2C2CFGR, bit: 0, asserted_after_reset: false}
+  I2C3: {register: RCC_I2C3CFGR, bit: 0, asserted_after_reset: false}
+  I2C4: {register: RCC_I2C4CFGR, bit: 0, asserted_after_reset: false}
+  I2C5: {register: RCC_I2C5CFGR, bit: 0, asserted_after_reset: false}
+  I2C6: {register: RCC_I2C6CFGR, bit: 0, asserted_after_reset: false}
+  I2C7: {register: RCC_I2C7CFGR, bit: 0, asserted_after_reset: false}
+  I2C8: {register: RCC_I2C8CFGR, bit: 0, asserted_after_reset: false}
+  SAI1: {register: RCC_SAI1CFGR, bit: 0, asserted_after_reset: false}
+  SAI2: {register: RCC_SAI2CFGR, bit: 0, asserted_after_reset: false}
+  SAI3: {register: RCC_SAI3CFGR, bit: 0, asserted_after_reset: false}
+  SAI4: {register: RCC_SAI4CFGR, bit: 0, asserted_after_reset: false}
+  MDF1: {register: RCC_MDF1CFGR, bit: 0, asserted_after_reset: false}
+  ADF1: {register: RCC_ADF1CFGR, bit: 0, asserted_after_reset: false}
+  FDCAN: {register: RCC_FDCANCFGR, bit: 0, asserted_after_reset: false}
+  HDP: {register: RCC_HDPCFGR, bit: 0, asserted_after_reset: false}
+  ADC12: {register: RCC_ADC12CFGR, bit: 0, asserted_after_reset: false}
+  ADC3: {register: RCC_ADC3CFGR, bit: 0, asserted_after_reset: false}
+  ETH1: {register: RCC_ETH1CFGR, bit: 0, asserted_after_reset: false, read_back: true}
+  ETH2: {register: RCC_ETH2CFGR, bit: 0, asserted_after_reset: false, read_back: true}
+  USBH: {register: RCC_USBHCFGR, bit: 0, asserted_after_reset: false, read_back: true}
+  USB2PHY1: {register: RCC_USB2PHY1CFGR, bit: 0, asserted_after_reset: false}
+  USB2PHY2: {register: RCC_USB2PHY2CFGR, bit: 0, asserted_after_reset: false}
+  USB3DR: {register: RCC_USB3DRCFGR, bit: 0, asserted_after_reset: false, read_back: true}
+  USB3PCIEPHY: {register: RCC_USB3PCIEPHYCFGR, bit: 0, asserted_after_reset: false}
+  PCIE: {register: RCC_PCIECFGR, bit: 0, asserted_after_reset: false, read_back: true}
+  UCPD: {register: RCC_UCPDCFGR, bit: 0, asserted_after_reset: false}
+  ETHSW: {register: RCC_ETHSWCFGR, bit: 0, asserted_after_reset: false}
+  SDMMC1DLL: {register: RCC_SDMMC1CFGR, bit: 16, asserted_after_reset: false}
+  SDMMC1: {register: RCC_SDMMC1CFGR, bit: 0, asserted_after_reset: false, read_back: true}
+  SDMMC2DLL: {register: RCC_SDMMC2CFGR, bit: 16, asserted_after_reset: false}
+  SDMMC2: {register: RCC_SDMMC2CFGR, bit: 0, asserted_after_reset: false, read_back: true}
+  SDMMC3DLL: {register: RCC_SDMMC3CFGR, bit: 16, asserted_after_reset: false}
+  SDMMC3: {register: RCC_SDMMC3CFGR, bit: 0, asserted_after_reset: false, read_back: true}
+  GPU: {register: RCC_GPUCFGR, bit: 0, asserted_after_reset: false, read_back: true}
+  LTDC: {register: RCC_LTDCCFGR, bit: 0, asserted_after_reset: false, read_back: true}
+  DSI: {register: RCC_DSICFGR, bit: 0, asserted_after_reset: false}
+  LVDS: {register: RCC_LVDSCFGR, bit: 0, asserted_after_reset: false}
+  CSI: {register: RCC_CSICFGR, bit: 0, asserted_after_reset: false}
+  DCMIPP: {register: RCC_DCMIPPCFGR, bit: 0, asserted_after_reset: false, read_back: true}
+  CCI: {register: RCC_CCICFGR, bit: 0, asserted_after_reset: false}
+  VDEC: {register: RCC_VDECCFGR, bit: 0, asserted_after_reset: false, read_back: true}
+  VENC: {register: RCC_VENCCFGR, bit: 0, asserted_after_reset: false, read_back: true}
+  RNG: {register: RCC_RNGCFGR, bit: 0, asserted_after_reset: false}
+  PKA: {register: RCC_PKACFGR, bit: 0, asserted_after_reset: false}
+  SAES: {register: RCC_SAESCFGR, bit: 0, asserted_after_reset: false}
+  HASH: {register: RCC_HASHCFGR, bit: 0, asserted_after_reset: false}
+  CRYP1: {register: RCC_CRYP1CFGR, bit: 0, asserted_after_reset: false}
+  CRYP2: {register: RCC_CRYP2CFGR, bit: 0, asserted_after_reset: false}
+  WWDG1: {register: RCC_WWDG1CFGR, bit: 0, asserted_after_reset: false}
+  WWDG2: {register: RCC_WWDG2CFGR, bit: 0, asserted_after_reset: false}
+  VREFBUF: {register: RCC_VREFBUFCFGR, bit: 0, asserted_after_reset: false}
+  DTS: {register: RCC_DTSCFGR, bit: 0, asserted_after_reset: false}
+  CRC: {register: RCC_CRCCFGR, bit: 0, asserted_after_reset: false}
+  SERC: {register: RCC_SERCCFGR, bit: 0, asserted_after_reset: false}
+  OSPIIOM: {register: RCC_OSPIIOMCFGR, bit: 0, asserted_after_reset: false}
+  I3C1: {register: RCC_I3C1CFGR, bit: 0, asserted_after_reset: false}
+  I3C2: {register: RCC_I3C2CFGR, bit: 0, asserted_after_reset: false}
+  I3C3: {register: RCC_I3C3CFGR, bit: 0, asserted_after_reset: false}
+  I3C4: {register: RCC_I3C4CFGR, bit: 0, asserted_after_reset: false}

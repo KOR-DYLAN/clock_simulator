@@ -1,0 +1,829 @@
+# SPDX-License-Identifier: BSD-3-Clause
+#
+# STM32MP23/25: clock tree, taken from the reference manual.
+#
+# Frequencies are in MHz unless a key ends in _khz. page: page of the manual (PDF page = printed
+# page). REG.FIELD names are defined in registers.yaml, without the RCC_ prefix here. Value tables
+# are {register value: meaning}. null: the manual gives no value.
+
+document: {title: "STM32MP23/25xx Reference Manual", number: "RM0457 Rev 5",
+           vendor: STMicroelectronics}
+
+blocks:
+  RCC: {base: 0x44200000, base_secure: 0x54200000, page: [233, 243]}
+  CA35SS_SSC: {base: 0x48800000, base_secure: 0x58800000, page: [231, 240]}   # PLL1, CPU1 clock
+
+# Writing is guarded per RIF resource: security, privilege, compartment (CID) and lock.
+access:
+  resources: 114
+  secure: "SECCFGR[n / 32] bit n % 32"
+  privileged: "PRIVCFGR[n / 32] bit n % 32"
+  lock: "RCFGLOCKR[n / 32] bit n % 32"
+  compartment: "RxCIDCFGR and RxSEMCR, x = n"
+  map: {"0..63": "channel n (XBAR, PREDIV, FINDIV)", 64: "MUXSELCFGR, PLL4..PLL8",
+        69: "oscillators, BDCR, D3DCR, bus dividers", 104: "PLL2, DDR", 105: PLL3}
+  # A register RCC_<peripheral>CFGR without a resource number follows its peripheral.
+  page: [1069, 1080]
+
+oscillators:
+  HSI:
+    freq: 64
+    enable: {set: OCENSETR.HSION, clear: OCENCLRR.HSION}
+    kernel: {set: OCENSETR.HSIKERON, clear: OCENCLRR.HSIKERON}     # hsi_ker_ck in Stop
+    ready: OCRDYR.HSIRDY
+    enabled_after_reset: true
+  HSE:
+    freq: {min: 16, max: 48}
+    enable: {set: OCENSETR.HSEON, clear: OCENCLRR.HSEON}
+    kernel: {set: OCENSETR.HSEKERON, clear: OCENCLRR.HSEKERON}
+    ready: OCRDYR.HSERDY
+    bypass: {set: OCENSETR.HSEBYP, digital: OCENSETR.HSEDIGBYP}
+    fail_monitor: OCENSETR.HSECSSON                                # cannot be cleared
+    div2: {set: OCENSETR.HSEDIV2ON, bypass: OCENSETR.HSEDIV2BYP}
+    enabled_after_reset: false
+  MSI:
+    freq: {field: BDCR.MSIFREQSEL, values: {0: 4, 1: 16}}
+    enable: D3DCR.MSION
+    kernel: D3DCR.MSIKERON
+    ready: D3DCR.MSIRDY
+    enabled_after_reset: false
+  LSI:
+    freq_khz: 32
+    enable: BDCR.LSION
+    ready: BDCR.LSIRDY
+    enabled_after_reset: false
+  LSE:
+    freq_khz: 32.768
+    enable: BDCR.LSEON
+    ready: BDCR.LSERDY
+    bypass: {field: BDCR.LSEBYP, digital: BDCR.LSEDIGBYP}
+    drive: BDCR.LSEDRV
+    fail_monitor: BDCR.LSECSSON
+    enabled_after_reset: false
+  page: [1110, 1113, 1137, 1138, 1139]
+
+oscillator_rules:
+  - "BDCR can be written only after PWR_BDCR1.DBD3P = 1."
+  - "HSI, HSE and MSI go to the PLLs as x_ck and to the channels also as x_ker_ck."
+
+#
+# PLLs. PLL1 is in the CA35 subsystem, the others are in the RCC. All of them are the same cell.
+#
+pll_references:
+  register: MUXSELCFGR
+  parents: {0: hsi_ck, 1: hse_ck, 2: msi_ck}
+  fields: {PLL4: MUXSEL0, PLL5: MUXSEL1, PLL6: MUXSEL2, PLL7: MUXSEL3, PLL8: MUXSEL4,
+           PLL1: MUXSEL5, PLL2: MUXSEL6, PLL3: MUXSEL7}
+  page: 1264
+
+pll_model:
+  formula:
+    vco: "fref * (FBDIV + FRACIN / 2^24) / FREFDIV"
+    out: "vco / (POSTDIV1 * POSTDIV2)"
+    bypass: fref
+  limits:
+    fref: {integer: {min: 5, max: 64}, fractional: {min: 10, max: 64}}
+    vco: {min: 800, max: 3200}
+    FREFDIV: {min: 1, max: 63}
+    FBDIV: {integer: {min: 16, max: 640}, fractional: {min: 20, max: 320}}
+    POSTDIV1: {min: 1, max: 7}
+    POSTDIV2: {min: 1, max: 7}
+  fields:                                           # n: number of the PLL, 2 to 8
+    enable: PLLnCFGR1.PLLEN
+    lock: PLLnCFGR1.PLLRDY
+    reference_ready: PLLnCFGR1.CKREFST
+    spread_reset: PLLnCFGR1.SSMODRST
+    fbdiv: PLLnCFGR2.FBDIV
+    refdiv: PLLnCFGR2.FREFDIV
+    frac: PLLnCFGR3.FRACIN
+    spread_disable: PLLnCFGR3.SSCGDIS
+    dac_enable: PLLnCFGR3.DACEN
+    down_spread: PLLnCFGR3.DOWNSPREAD
+    output_enable: PLLnCFGR4.FOUTPOSTDIVEN
+    bypass: PLLnCFGR4.BYPASS
+    dsm_enable: PLLnCFGR4.DSMEN
+    spread: PLLnCFGR5.SPREAD
+    spread_div: PLLnCFGR5.DIVVAL
+    postdiv1: PLLnCFGR6.POSTDIV1
+    postdiv2: PLLnCFGR7.POSTDIV2
+  integer_sequence:
+    - "FRACIN = 0, DSMEN = 0, DACEN = 0, SSCGDIS = 1"
+    - "SSMODRST = 1"
+    - "PLLEN = 1, then wait for PLLRDY"
+  fractional_sequence:
+    - "FBDIV, FRACIN, SSCGDIS = 1, DSMEN = 1 before PLLEN = 1"
+    - "SSMODRST = 0 after PLLEN = 1: the reset holds the modulator at 0"
+    - "FRACIN alone may change while the PLL runs"
+  spread_spectrum:
+    depth_percent: "SPREAD * 0.1 (plus and minus, or only down if DOWNSPREAD = 1)"
+    frequency: "fref / FREFDIV / (128 * DIVVAL)"
+    frequency_max: "min(fref / FREFDIV, 50) / 200"
+    sequence:
+      - "SSCGDIS = 0, DSMEN = 0, DACEN = 0, FRACIN = 0, DIVVAL, SPREAD, DOWNSPREAD, FBDIV"
+      - "SSMODRST = 1, PLLEN = 0 for at least 1 us"
+      - "PLLEN = 1, DSMEN = 1, DACEN = 1"
+      - "after the first reference edge SSMODRST = 0"
+  rules:
+    - "Changing FREFDIV, FBDIV or a post divider while the output is in use gives a wrong clock."
+    - "MSI at 4 MHz is too slow as a reference."
+  page: [976, 977, 978, 979, 980, 981]
+
+plls:                                               # base: offset of PLLnCFGR1
+  PLL1: {block: CA35SS_SSC, use: "CPU1 (Cortex-A35)", fractional: false, spread: false}
+  PLL2: {base: 0x590, use: DDR}
+  PLL3: {base: 0x5B8, use: GPU, reset_by: vgpu_rstn}
+  PLL4: {base: 0x1360, use: channels}
+  PLL5: {base: 0x1388, use: channels}
+  PLL6: {base: 0x13B0, use: channels}
+  PLL7: {base: 0x13D8, use: channels}
+  PLL8: {base: 0x1400, use: channels}
+
+pll1:
+  fields:
+    enable: CA35SS_SSC_PLL_EN.PLL_EN
+    lock: CA35SS_SSC_PLL_EN.LOCKP
+    switch_reset: CA35SS_SSC_PLL_EN.NRESET_SWPLL    # 0 holds the clock switch in reset
+    refdiv: CA35SS_SSC_PLL_FREQ1.FREFDIV
+    fbdiv: CA35SS_SSC_PLL_FREQ1.FBDIV
+    postdiv1: CA35SS_SSC_PLL_FREQ2.POSTDIV1
+    postdiv2: CA35SS_SSC_PLL_FREQ2.POSTDIV2
+  page: [268, 269, 1045]
+
+cpu1_clock:
+  mux: {field: CA35SS_SSC_CHGCLKREQ.ARM_CHGCLKREQ, ack: CA35SS_SSC_CHGCLKREQ.ARM_CHGCLKACK,
+        parents: {0: PLL1, 1: ck_cpu1_ext2f}}
+  external_divider: {field: CA35SS_SSC_CHGCLKREQ.ARM_DIVSEL,
+                     ack: CA35SS_SSC_CHGCLKREQ.ARM_DIVSELACK, values: {0: 2, 1: 1}}
+  glitch_free: true
+  max: {nominal: 1200, overdrive: 1500}             # not in the manual: AN5718
+  page: [266, 267]
+
+#
+# Channels (flexclkgen): 64 equal paths, crossbar -> pre divider -> final divider.
+#
+channel_model:
+  count: 64
+  mux: XBARxCFGR.XBARxSEL
+  enable: [XBARxCFGR.XBARxEN, FINDIVxCFGR.FINDIVxEN]
+  busy: XBARxCFGR.XBARxSTS
+  parents: {0: pll4_ck, 1: pll5_ck, 2: pll6_ck, 3: pll7_ck, 4: pll8_ck, 5: hsi_ck, 6: hse_ck,
+            7: msi_ck, 8: hsi_ker_ck, 9: hse_ker_ck, 10: msi_ker_ck, 11: spdifrx_symb_ck,
+            12: AUDIOCLK, 13: lsi_ck, 14: lse_ck}
+  prediv: {field: PREDIVxCFGR.PREDIVx, values: {0: 1, 1: 2, 3: 4, 0x3FF: 1024},
+           busy: "PREDIVSR[1 + x / 32] bit x % 32"}
+  findiv: {field: FINDIVxCFGR.FINDIVx, formula: "FINDIVx + 1", max: 64,
+           busy: "FINDIVSR[1 + x / 32] bit x % 32"}
+  after_reset: {parent: hsi_ck, prediv: 1, findiv: 1, enabled: true}
+  sequence:
+    - "PREDIV: wait until not busy, write, wait until not busy"
+    - "FINDIV: wait until not busy, write, wait until not busy"
+    - "XBAR: wait until not busy, write, wait until not busy"
+  rules:
+    - "Use 32-bit accesses only."
+    - "Channel 0 feeds the RCC itself: never turn it off in Run mode."
+    - "Switching is glitch free."
+    - "Keep XBARxEN = 1 and turn a channel off with FINDIVxEN."
+  page: [982, 983, 1266, 1267, 1268, 1269]
+
+# outputs: clocks made by the channel. max: highest frequency.
+# parents: sources besides pll4_ck to pll8_ck, which every channel accepts.
+# parents_cstop: sources meant for the time when the CPU that owns the peripheral is in CStop.
+channels:
+  0: {outputs: [ck_icn_hs_mcu], max: 400, page: 984}
+  1: {outputs: [ck_icn_sdmmc], max: 200, page: 985}
+  2: {outputs: [ck_icn_ddr], max: 600, page: 985}
+  3: {outputs: [ck_icn_display], max: 400, page: 985}
+  4: {outputs: [ck_icn_hsl], max: 300, page: 985}
+  5: {outputs: [ck_icn_nic], max: 400, page: 985}
+  6: {outputs: [ck_icn_vid], max: 600, page: 985}
+  7: {outputs: [ck_ker_lptim1, ck_ker_lptim2], max: 100,
+      parents_cstop: [lse_ck, lsi_ck], page: 996}
+  8: {outputs: [ck_ker_usart2, ck_ker_uart4], max: 100,
+      parents_cstop: [msi_ker_ck, hsi_ker_ck, hse_ker_ck], page: 996}
+  9: {outputs: [ck_ker_usart3, ck_ker_uart5], max: 100,
+      parents_cstop: [msi_ker_ck, hsi_ker_ck, hse_ker_ck], page: 996}
+  10: {outputs: [ck_ker_spi2, ck_ker_spi3], max: 133,
+      parents: [AUDIOCLK], parents_cstop: [msi_ker_ck, hsi_ker_ck, hse_ker_ck], page: 996}
+  11: {outputs: [ck_ker_spdifrx], max: 200, parents_cstop: [hsi_ker_ck], page: 996}
+  12: {outputs: [ck_ker_i2c1, ck_ker_i2c2, ck_ker_i3c1, ck_ker_i3c2], max: 200,
+      parents_cstop: [msi_ker_ck, hsi_ker_ck], page: 996}
+  13: {outputs: [ck_ker_i2c3, ck_ker_i2c5, ck_ker_i3c3], max: 100,
+      parents_cstop: [msi_ker_ck, hsi_ker_ck], page: 996}
+  14: {outputs: [ck_ker_i2c4, ck_ker_i2c6], max: 100,
+      parents_cstop: [msi_ker_ck, hsi_ker_ck], page: 996}
+  15: {outputs: [ck_ker_i2c7], max: 133, parents_cstop: [msi_ker_ck, hsi_ker_ck], page: 996}
+  16: {outputs: [ck_ker_spi1], max: 200,
+      parents: [AUDIOCLK], parents_cstop: [msi_ker_ck, hsi_ker_ck, hse_ker_ck], page: 996}
+  17: {outputs: [ck_ker_spi4, ck_ker_spi5], max: 133,
+      parents: [AUDIOCLK], parents_cstop: [msi_ker_ck, hsi_ker_ck, hse_ker_ck], page: 996}
+  18: {outputs: [ck_ker_spi6, ck_ker_spi7], max: 133,
+      parents: [AUDIOCLK], parents_cstop: [msi_ker_ck, hsi_ker_ck, hse_ker_ck], page: 996}
+  19: {outputs: [ck_ker_usart1], max: 133,
+      parents_cstop: [msi_ker_ck, hsi_ker_ck, hse_ker_ck], page: 996}
+  20: {outputs: [ck_ker_usart6], max: 100,
+      parents_cstop: [msi_ker_ck, hsi_ker_ck, hse_ker_ck], page: 996}
+  21: {outputs: [ck_ker_uart7, ck_ker_uart8], max: 100,
+      parents_cstop: [msi_ker_ck, hsi_ker_ck, hse_ker_ck], page: 996}
+  22: {outputs: [ck_ker_uart9], max: 100,
+      parents_cstop: [msi_ker_ck, hsi_ker_ck, hse_ker_ck], page: 996}
+  23: {outputs: [ck_ker_sai1, ck_ker_mdf1], max: 133,
+      parents: [spdifrx_symb_ck, AUDIOCLK], parents_cstop: [msi_ker_ck, hsi_ker_ck, hse_ker_ck],
+      page: 996}
+  24: {outputs: [ck_ker_sai2], max: 133,
+      parents: [spdifrx_symb_ck, AUDIOCLK], parents_cstop: [msi_ker_ck, hsi_ker_ck, hse_ker_ck],
+      page: 996}
+  25: {outputs: [ck_ker_sai3, ck_ker_sai4], max: 133,
+      parents: [spdifrx_symb_ck, AUDIOCLK], parents_cstop: [msi_ker_ck, hsi_ker_ck, hse_ker_ck],
+      page: 996}
+  26: {outputs: [ck_ker_fdcan], max: 133, parents_cstop: [hse_ker_ck], page: 996}
+  27: {outputs: [ck_ker_ltdc], max: 314, page: 997}
+  28: {outputs: [ck_ker_dsiphy], max: 27, parents: [hse_ker_ck], page: 997}
+  29: {outputs: [ck_ker_dcmipp], max: 333, page: 997}
+  30: {outputs: [ck_ker_csitxesc], max: 20, parents: [hse_ker_ck], page: 997}
+  31: {outputs: [ck_ker_csiphy], max: 27, parents: [hse_ker_ck], page: 997}
+  32: {outputs: [ck_ker_lvdsphy], max: 27, parents: [hse_ker_ck], page: 997}
+  33: {outputs: [ck_ker_stgen], max: 64, parents: [hsi_ker_ck, hse_ker_ck], page: 997}
+  34: {outputs: [ck_ker_usb3pciephy], max: 25, parents: [hse_ker_ck], page: 997}
+  # also slower than ck_icn_apb4
+  35: {outputs: [ck_ker_usbtc], max: 64, parents_cstop: [hsi_ker_ck, hse_ker_ck], page: 997}
+  36: {outputs: [ck_ker_i3c4], max: 133, parents_cstop: [msi_ker_ck, hsi_ker_ck], page: 997}
+  37: {outputs: [ck_ker_spi8], max: 133,
+      parents: [AUDIOCLK], parents_cstop: [msi_ker_ck, hsi_ker_ck, hse_ker_ck], page: 997}
+  38: {outputs: [ck_ker_i2c8], max: 133, parents_cstop: [msi_ker_ck, hsi_ker_ck], page: 997}
+  39: {outputs: [ck_ker_lpuart1], max: 133,
+      parents_cstop: [msi_ker_ck, hsi_ker_ck, hse_ker_ck], page: 997}
+  40: {outputs: [ck_ker_lptim3], max: 100, parents_cstop: [lse_ck, lsi_ck], page: 997}
+  41: {outputs: [ck_ker_lptim4, ck_ker_lptim5], max: 100,
+      parents_cstop: [lse_ck, lsi_ck], page: 997}
+  42: {outputs: [ck_ker_adf1], max: 133,
+      parents_cstop: [msi_ker_ck, hsi_ker_ck, hse_ker_ck], page: 997}
+  43: {outputs: [ck_ker_tsdbg], max: 64, page: 997}
+  44: {outputs: [ck_ker_tpiu], max: 200, page: 997}
+  45: {outputs: [ck_sys_atb, ck_icn_m_etr], max: 400, page: 997}
+  46: {outputs: [ck_ker_adc12], max: 133,
+      parents_cstop: [msi_ker_ck, hsi_ker_ck, hse_ker_ck], page: 998}
+  47: {outputs: [ck_ker_adc3], max: 133, page: 998}
+  48: {outputs: [ck_ker_ospi1], max: 133, page: 998}
+  49: {outputs: [ck_ker_ospi2], max: 133, page: 998}
+  50: {outputs: [ck_ker_fmc], max: 200, page: 998}
+  51: {outputs: [ck_ker_sdmmc1], max: 200, parents_cstop: [hsi_ker_ck], page: 998}
+  52: {outputs: [ck_ker_sdmmc2], max: 200, parents_cstop: [hsi_ker_ck], page: 998}
+  53: {outputs: [ck_ker_sdmmc3], max: 200, parents_cstop: [hsi_ker_ck], page: 998}
+  54: {outputs: [ck_ker_eth1, ck_ker_ethsw], max: 125, page: 998}
+  55: {outputs: [ck_ker_eth2], max: 125, page: 998}
+  56: {outputs: [ck_ker_eth1ptp, ck_ker_eth2ptp], max: 200,
+      parents: [msi_ker_ck, hsi_ker_ck, hse_ker_ck], page: 998}
+  57: {outputs: [ck_ker_usb2phy1], max: 24, parents: [hse_ker_ck], page: 998}
+  58: {outputs: [ck_ker_usb2phy2], max: 24, parents: [hse_ker_ck], page: 998}
+  59: {outputs: [ck_icn_m_gpu], max: 600, page: 998}
+  60: {outputs: [ck_ker_ethswref], max: 50, page: 998}
+  61: {outputs: [ck_mco1], max: 160,
+      parents: [spdifrx_symb_ck, AUDIOCLK, lse_ck, lsi_ck, msi_ker_ck, hsi_ker_ck, hse_ker_ck],
+      page: 998}
+  62: {outputs: [ck_mco2], max: 160,
+      parents: [spdifrx_symb_ck, AUDIOCLK, lse_ck, lsi_ck, msi_ker_ck, hsi_ker_ck, hse_ker_ck],
+      page: 998}
+  63: {outputs: [ck_cpu1_ext2f], max: 400,
+      parents: [msi_ker_ck, hsi_ker_ck, hse_ker_ck], page: 998}
+
+#
+# Bus clocks behind channel 0
+#
+bus_clocks:
+  ck_icn_hs_mcu: {parent: "channel 0", max: 400}
+  ck_icn_ls_mcu: {parent: ck_icn_hs_mcu, max: 200, divider: LSMCUDIVR.LSMCUDIV,
+                  ready: LSMCUDIVR.LSMCUDIVRDY, values: {0: 1, 1: 2}}
+  ck_icn_apb1: {parent: ck_icn_ls_mcu, max: 200, divider: APB1DIVR.APB1DIV,
+                ready: APB1DIVR.APB1DIVRDY, table: APB}
+  ck_icn_apb2: {parent: ck_icn_ls_mcu, max: 200, divider: APB2DIVR.APB2DIV,
+                ready: APB2DIVR.APB2DIVRDY, table: APB}
+  ck_icn_apb3: {parent: ck_icn_ls_mcu, max: 200, divider: APB3DIVR.APB3DIV,
+                ready: APB3DIVR.APB3DIVRDY, table: APB}
+  ck_icn_apb4: {parent: ck_icn_ls_mcu, max: 200, divider: APB4DIVR.APB4DIV,
+                ready: APB4DIVR.APB4DIVRDY, table: APB}
+  ck_icn_apbdbg: {parent: ck_icn_ls_mcu, max: 200, divider: APBDBGDIVR.APBDBGDIV,
+                  ready: APBDBGDIVR.APBDBGDIVRDY, table: APB}
+  page: [984, 985, 986, 987]
+
+divider_tables:
+  APB: {0: 1, 1: 2, 2: 4, 3: 8, 4: 16}
+
+# Timer clock = min(1, k / APBxDIV) * ck_icn_ls_mcu, k = 2 or 4.
+timer_clocks:
+  ck_ker_timg1: {bus: ck_icn_apb1, factor: {field: TIMG1PRER.TIMG1PRE, values: {0: 2, 1: 4}},
+                 ready: TIMG1PRER.TIMG1PRERDY, max: 200}
+  ck_ker_timg2: {bus: ck_icn_apb2, factor: {field: TIMG2PRER.TIMG2PRE, values: {0: 2, 1: 4}},
+                 ready: TIMG2PRER.TIMG2PRERDY, max: 200}
+  page: [999, 1147, 1148]
+
+#
+# Muxes outside the channels
+#
+muxes:
+  ck_ker_rtc:
+    field: BDCR.RTCSRC
+    parents: {0: none, 1: lse_ck, 2: lsi_ck, 3: "hse_ck / (RTCDIV + 1)"}
+    divider: RTCDIVR.RTCDIV
+    enable: BDCR.RTCCKEN
+    max: 4
+    rules: ["RTCSRC can be written once after a backup domain reset.", "Set RTCDIV first."]
+    page: [1110, 1142]
+  D3PERCKSEL:                                       # bus clock of the D3 domain in local mode
+    field: D3DCR.D3PERCKSEL
+    parents: {0: msi_ker_ck, 1: lsi_ck, 2: lse_ck}
+    page: 1113
+  C3SYSTICKSEL: {field: BDCR.C3SYSTICKSEL, parents: {0: lsi_ck, 1: lse_ck}, page: 1110}
+  MCO1:
+    field: MCO1CFGR.MCO1SEL
+    parents: {0: ck_mco1, 1: ck_obs0}
+    enable: MCO1CFGR.MCO1ON
+    page: 1135
+  MCO2:
+    field: MCO2CFGR.MCO2SEL
+    parents: {0: ck_mco2, 1: ck_obs1}
+    enable: MCO2CFGR.MCO2ON
+    page: 1136
+  ADC12KERSEL:
+    field: ADC12CFGR.ADC12KERSEL
+    parents: {0: ck_ker_adc12, 1: ck_icn_ls_mcu}
+    page: 1223
+  ADC3KERSEL:
+    field: ADC3CFGR.ADC3KERSEL
+    parents: {0: ck_ker_adc3, 1: ck_icn_ls_mcu, 2: ck_ker_adc12}
+    page: 1224
+  DTSKERSEL:
+    field: DTSCFGR.DTSKERSEL
+    parents: {0: hsi_ker_ck, 1: hse_ker_ck, 2: msi_ker_ck}
+    max: 64
+    page: 1258
+  USB2PHY1CKREFSEL:
+    field: USB2PHY1CFGR.USB2PHY1CKREFSEL
+    parents: {0: ck_ker_usb2phy1, 1: hse_ker_ck}
+    page: 1229
+  USB2PHY2CKREFSEL:
+    field: USB2PHY2CFGR.USB2PHY2CKREFSEL
+    parents: {0: ck_ker_usb2phy2, 1: hse_ker_ck}
+    page: 1230
+  USB3PCIEPHYCKREFSEL:
+    field: USB3PCIEPHYCFGR.USB3PCIEPHYCKREFSEL
+    parents: {0: ck_ker_usb3pciephy, 1: hse_ker_ck}
+    page: 1232
+  DSIPHYCKREFSEL:
+    field: DSICFGR.DSIPHYCKREFSEL
+    parents: {0: ck_ker_dsiphy, 1: hse_ck}
+    page: 1242
+  DSIBLSEL:
+    field: DSICFGR.DSIBLSEL
+    parents: {0: "DSI PHY clock", 1: ck_ker_ltdc}
+    page: 1242
+  LVDSPHYCKREFSEL:
+    field: LVDSCFGR.LVDSPHYCKREFSEL
+    parents: {0: ck_ker_lvdsphy, 1: hse_ker_ck}
+    page: 1244
+  # This one is outside the RCC: SYSCFG_DISPLAYCLKCR, offset 0x5000 in SYSCFG.
+  PIXEL_CLK_SEL:
+    field: SYSCFG_DISPLAYCLKCR.PIXEL_CLK_SEL
+    parents: {0: "DSI PLL", 1: "LVDS PLL", 2: ck_ker_ltdc}
+    page: [1468, 1469]
+
+#
+# Clock gates, one register RCC_<name>CFGR per entry.
+#
+# bus: clock of the register interface (or of the memory). kernel: working clocks.
+# enable: on/off bits. sleep: also needed to keep the clock while the CPU is in CSleep.
+# stop: keeps the clock in CStop. autonomous: runs with all CPUs stopped (D3 domain).
+# The reset bits of the same registers are in reset.yaml.
+#
+gate_rules:
+  - "After setting an enable bit, do a dummy read of the register before using the peripheral."
+
+gates:
+  DDRCP:
+    {offset: 0x4D4, bus: ck_icn_ddr, enable: {DDRCPEN: 1}, sleep: {DDRCPLPEN: 2}, page: 1149}
+  DDRCAPB:
+    {offset: 0x4D8, bus: ck_icn_apb4, enable: {DDRCAPBEN: 1}, sleep: {DDRCAPBLPEN: 2},
+    page: 1150}
+  DDRPHYCAPB:
+    {offset: 0x4DC, bus: ck_icn_ls_mcu, enable: {DDRPHYCAPBEN: 1}, sleep: {DDRPHYCAPBLPEN: 2},
+    page: 1151}
+  DDRPHYC:
+    {offset: 0x4E0, bus: null, kernel: [PLL2], enable: {DDRPHYCEN: 1}, page: 1152}
+  DDRCFG:
+    {offset: 0x4E4, bus: ck_icn_apb4, enable: {DDRCFGEN: 1}, sleep: {DDRCFGLPEN: 2}, page: 1152}
+  SYSRAM:
+    {offset: 0x4F0, bus: ck_icn_hs_mcu, enable: {SYSRAMEN: 1}, sleep: {SYSRAMLPEN: 2},
+    page: 1154}
+  VDERAM:
+    {offset: 0x4F4, bus: ck_icn_hs_mcu, enable: {VDERAMEN: 1}, sleep: {VDERAMLPEN: 2},
+    page: 1155}
+  SRAM1:
+    {offset: 0x4F8, bus: ck_icn_hs_mcu, enable: {SRAM1EN: 1}, sleep: {SRAM1LPEN: 2}, page: 1155}
+  SRAM2:
+    {offset: 0x4FC, bus: ck_icn_hs_mcu, enable: {SRAM2EN: 1}, sleep: {SRAM2LPEN: 2}, page: 1156}
+  RETRAM:
+    {offset: 0x500, bus: ck_icn_hs_mcu, enable: {RETRAMEN: 1}, sleep: {RETRAMLPEN: 2},
+    page: 1157}
+  BKPSRAM:
+    {offset: 0x504, bus: ck_icn_ls_mcu, enable: {BKPSRAMEN: 1}, sleep: {BKPSRAMLPEN: 2},
+    page: 1157}
+  LPSRAM1:
+    {offset: 0x508, bus: ck_icn_ls_mcu, enable: {LPSRAM1EN: 1}, sleep: {LPSRAM1LPEN: 2},
+    autonomous: {LPSRAM1AMEN: 3}, page: 1158}
+  LPSRAM2:
+    {offset: 0x50C, bus: ck_icn_ls_mcu, enable: {LPSRAM2EN: 1}, sleep: {LPSRAM2LPEN: 2},
+    autonomous: {LPSRAM2AMEN: 3}, page: 1159}
+  LPSRAM3:
+    {offset: 0x510, bus: ck_icn_ls_mcu, enable: {LPSRAM3EN: 1}, sleep: {LPSRAM3LPEN: 2},
+    autonomous: {LPSRAM3AMEN: 3}, page: 1160}
+  OSPI1:
+    {offset: 0x514, bus: ck_icn_hs_mcu, kernel: [ck_ker_ospi1], enable: {OSPI1EN: 1},
+    sleep: {OSPI1LPEN: 2}, page: 1161}
+  OSPI2:
+    {offset: 0x518, bus: ck_icn_hs_mcu, kernel: [ck_ker_ospi2], enable: {OSPI2EN: 1},
+    sleep: {OSPI2LPEN: 2}, page: 1162}
+  FMC:
+    {offset: 0x51C, bus: ck_icn_ls_mcu, kernel: [ck_ker_fmc], enable: {FMCEN: 1},
+    sleep: {FMCLPEN: 2}, page: 1163}
+  DBG:
+    {offset: 0x520, bus: ck_icn_apbdbg, kernel: [ck_ker_tpiu, ck_sys_atb],
+    enable: {TRACEEN: 9, DBGEN: 8}, page: 1163}
+  STM:
+    {offset: 0x524, bus: ck_icn_hs_mcu, enable: {STMEN: 1}, sleep: {STMLPEN: 2}, page: 1164}
+  ETR:
+    {offset: 0x528, bus: ck_icn_apbdbg, kernel: [ck_icn_m_etr], enable: {ETREN: 1},
+    sleep: {ETRLPEN: 2}, page: 1165}
+  GPIOx:
+    {offset: 0x52C, array: {index: x, first: A, last: K, stride: 0x04}, bus: ck_icn_ls_mcu,
+    enable: {GPIOxEN: 1}, sleep: {GPIOxLPEN: 2}, page: 1166}
+  GPIOZ:
+    {offset: 0x558, bus: ck_icn_ls_mcu, enable: {GPIOZEN: 1}, sleep: {GPIOZLPEN: 2},
+    autonomous: {GPIOZAMEN: 3}, page: 1167}
+  HPDMA1:
+    {offset: 0x55C, bus: ck_icn_ls_mcu, enable: {HPDMA1EN: 1}, sleep: {HPDMA1LPEN: 2},
+    page: 1168}
+  HPDMA2:
+    {offset: 0x560, bus: ck_icn_ls_mcu, enable: {HPDMA2EN: 1}, sleep: {HPDMA2LPEN: 2},
+    page: 1168}
+  HPDMA3:
+    {offset: 0x564, bus: ck_icn_ls_mcu, enable: {HPDMA3EN: 1}, sleep: {HPDMA3LPEN: 2},
+    page: 1169}
+  LPDMA:
+    {offset: 0x568, bus: ck_icn_ls_mcu, enable: {LPDMAEN: 1}, sleep: {LPDMALPEN: 2},
+    autonomous: {LPDMAAMEN: 3}, page: 1170}
+  HSEM:
+    {offset: 0x56C, bus: ck_icn_ls_mcu, enable: {HSEMEN: 1}, sleep: {HSEMLPEN: 2},
+    autonomous: {HSEMAMEN: 3}, page: 1171}
+  IPCC1:
+    {offset: 0x570, bus: ck_icn_ls_mcu, enable: {IPCC1EN: 1}, sleep: {IPCC1LPEN: 2}, page: 1172}
+  IPCC2:
+    {offset: 0x574, bus: ck_icn_ls_mcu, enable: {IPCC2EN: 1}, sleep: {IPCC2LPEN: 2},
+    autonomous: {IPCC2AMEN: 3}, page: 1173}
+  RTC:
+    {offset: 0x578, bus: ck_icn_ls_mcu, kernel: [ck_ker_rtc], enable: {RTCEN: 1},
+    sleep: {RTCLPEN: 2}, autonomous: {RTCAMEN: 3}, page: 1174}
+  SYSCPU1:
+    {offset: 0x580, bus: ck_icn_ls_mcu, enable: {SYSCPU1EN: 1}, sleep: {SYSCPU1LPEN: 2},
+    page: 1175}
+  BSEC:
+    {offset: 0x584, bus: ck_icn_apb3, enable: {BSECEN: 1}, sleep: {BSECLPEN: 2}, page: 1175}
+  TIM1:
+    {offset: 0x700, bus: ck_icn_apb2, kernel: [ck_ker_timg2], enable: {TIM1EN: 1},
+    sleep: {TIM1LPEN: 2}, page: 1182}
+  TIM2:
+    {offset: 0x704, bus: ck_icn_apb1, kernel: [ck_ker_timg1], enable: {TIM2EN: 1},
+    sleep: {TIM2LPEN: 2}, page: 1183}
+  TIM3:
+    {offset: 0x708, bus: ck_icn_apb1, kernel: [ck_ker_timg1], enable: {TIM3EN: 1},
+    sleep: {TIM3LPEN: 2}, page: 1184}
+  TIM4:
+    {offset: 0x70C, bus: ck_icn_apb1, kernel: [ck_ker_timg1], enable: {TIM4EN: 1},
+    sleep: {TIM4LPEN: 2}, page: 1184}
+  TIM5:
+    {offset: 0x710, bus: ck_icn_apb1, kernel: [ck_ker_timg1], enable: {TIM5EN: 1},
+    sleep: {TIM5LPEN: 2}, page: 1185}
+  TIM6:
+    {offset: 0x714, bus: ck_icn_apb1, kernel: [ck_ker_timg1], enable: {TIM6EN: 1},
+    sleep: {TIM6LPEN: 2}, page: 1186}
+  TIM7:
+    {offset: 0x718, bus: ck_icn_apb1, kernel: [ck_ker_timg1], enable: {TIM7EN: 1},
+    sleep: {TIM7LPEN: 2}, page: 1186}
+  TIM8:
+    {offset: 0x71C, bus: ck_icn_apb2, kernel: [ck_ker_timg2], enable: {TIM8EN: 1},
+    sleep: {TIM8LPEN: 2}, page: 1187}
+  TIM10:
+    {offset: 0x720, bus: ck_icn_apb1, kernel: [ck_ker_timg1], enable: {TIM10EN: 1},
+    sleep: {TIM10LPEN: 2}, page: 1188}
+  TIM11:
+    {offset: 0x724, bus: ck_icn_apb1, kernel: [ck_ker_timg1], enable: {TIM11EN: 1},
+    sleep: {TIM11LPEN: 2}, page: 1188}
+  TIM12:
+    {offset: 0x728, bus: ck_icn_apb1, kernel: [ck_ker_timg1], enable: {TIM12EN: 1},
+    sleep: {TIM12LPEN: 2}, page: 1189}
+  TIM13:
+    {offset: 0x72C, bus: ck_icn_apb1, kernel: [ck_ker_timg1], enable: {TIM13EN: 1},
+    sleep: {TIM13LPEN: 2}, page: 1190}
+  TIM14:
+    {offset: 0x730, bus: ck_icn_apb1, kernel: [ck_ker_timg1], enable: {TIM14EN: 1},
+    sleep: {TIM14LPEN: 2}, page: 1190}
+  TIM15:
+    {offset: 0x734, bus: ck_icn_apb2, kernel: [ck_ker_timg2], enable: {TIM15EN: 1},
+    sleep: {TIM15LPEN: 2}, page: 1191}
+  TIM16:
+    {offset: 0x738, bus: ck_icn_apb2, kernel: [ck_ker_timg2], enable: {TIM16EN: 1},
+    sleep: {TIM16LPEN: 2}, page: 1192}
+  TIM17:
+    {offset: 0x73C, bus: ck_icn_apb2, kernel: [ck_ker_timg2], enable: {TIM17EN: 1},
+    sleep: {TIM17LPEN: 2}, page: 1192}
+  TIM20:
+    {offset: 0x740, bus: ck_icn_apb2, kernel: [ck_ker_timg2], enable: {TIM20EN: 1},
+    sleep: {TIM20LPEN: 2}, page: 1193}
+  LPTIM1:
+    {offset: 0x744, bus: ck_icn_apb1, kernel: [ck_ker_lptim1], enable: {LPTIM1EN: 1},
+    sleep: {LPTIM1LPEN: 2}, page: 1194}
+  LPTIM2:
+    {offset: 0x748, bus: ck_icn_apb1, kernel: [ck_ker_lptim2], enable: {LPTIM2EN: 1},
+    sleep: {LPTIM2LPEN: 2}, page: 1194}
+  LPTIM3:
+    {offset: 0x74C, bus: ck_icn_ls_mcu, kernel: [ck_ker_lptim3], enable: {LPTIM3EN: 1},
+    sleep: {LPTIM3LPEN: 2}, autonomous: {LPTIM3AMEN: 3}, page: 1195}
+  LPTIM4:
+    {offset: 0x750, bus: ck_icn_ls_mcu, kernel: [ck_ker_lptim4], enable: {LPTIM4EN: 1},
+    sleep: {LPTIM4LPEN: 2}, autonomous: {LPTIM4AMEN: 3}, page: 1196}
+  LPTIM5:
+    {offset: 0x754, bus: ck_icn_ls_mcu, kernel: [ck_ker_lptim5], enable: {LPTIM5EN: 1},
+    sleep: {LPTIM5LPEN: 2}, autonomous: {LPTIM5AMEN: 3}, page: 1197}
+  SPI1:
+    {offset: 0x758, bus: ck_icn_apb2, kernel: [ck_ker_spi1], enable: {SPI1EN: 1},
+    sleep: {SPI1LPEN: 2}, page: 1198}
+  SPI2:
+    {offset: 0x75C, bus: ck_icn_apb1, kernel: [ck_ker_spi2], enable: {SPI2EN: 1},
+    sleep: {SPI2LPEN: 2}, page: 1198}
+  SPI3:
+    {offset: 0x760, bus: ck_icn_apb1, kernel: [ck_ker_spi3], enable: {SPI3EN: 1},
+    sleep: {SPI3LPEN: 2}, page: 1199}
+  SPI4:
+    {offset: 0x764, bus: ck_icn_apb2, kernel: [ck_ker_spi4], enable: {SPI4EN: 1},
+    sleep: {SPI4LPEN: 2}, page: 1200}
+  SPI5:
+    {offset: 0x768, bus: ck_icn_apb2, kernel: [ck_ker_spi5], enable: {SPI5EN: 1},
+    sleep: {SPI5LPEN: 2}, page: 1200}
+  SPI6:
+    {offset: 0x76C, bus: ck_icn_apb2, kernel: [ck_ker_spi6], enable: {SPI6EN: 1},
+    sleep: {SPI6LPEN: 2}, page: 1201}
+  SPI7:
+    {offset: 0x770, bus: ck_icn_apb2, kernel: [ck_ker_spi7], enable: {SPI7EN: 1},
+    sleep: {SPI7LPEN: 2}, page: 1202}
+  SPI8:
+    {offset: 0x774, bus: ck_icn_ls_mcu, kernel: [ck_ker_spi8], enable: {SPI8EN: 1},
+    sleep: {SPI8LPEN: 2}, autonomous: {SPI8AMEN: 3}, page: 1203}
+  SPDIFRX:
+    {offset: 0x778, bus: ck_icn_apb1, kernel: [ck_ker_spdifrx], enable: {SPDIFRXEN: 1},
+    sleep: {SPDIFRXLPEN: 2}, page: 1204}
+  USART1:
+    {offset: 0x77C, bus: ck_icn_apb2, kernel: [ck_ker_usart1], enable: {USART1EN: 1},
+    sleep: {USART1LPEN: 2}, page: 1204}
+  USART2:
+    {offset: 0x780, bus: ck_icn_apb1, kernel: [ck_ker_usart2], enable: {USART2EN: 1},
+    sleep: {USART2LPEN: 2}, page: 1205}
+  USART3:
+    {offset: 0x784, bus: ck_icn_apb1, kernel: [ck_ker_usart3], enable: {USART3EN: 1},
+    sleep: {USART3LPEN: 2}, page: 1206}
+  UART4:
+    {offset: 0x788, bus: ck_icn_apb1, kernel: [ck_ker_uart4], enable: {UART4EN: 1},
+    sleep: {UART4LPEN: 2}, page: 1206}
+  UART5:
+    {offset: 0x78C, bus: ck_icn_apb1, kernel: [ck_ker_uart5], enable: {UART5EN: 1},
+    sleep: {UART5LPEN: 2}, page: 1207}
+  USART6:
+    {offset: 0x790, bus: ck_icn_apb2, kernel: [ck_ker_usart6], enable: {USART6EN: 1},
+    sleep: {USART6LPEN: 2}, page: 1208}
+  UART7:
+    {offset: 0x794, bus: ck_icn_apb2, kernel: [ck_ker_uart7], enable: {UART7EN: 1},
+    sleep: {UART7LPEN: 2}, page: 1208}
+  UART8:
+    {offset: 0x798, bus: ck_icn_apb2, kernel: [ck_ker_uart8], enable: {UART8EN: 1},
+    sleep: {UART8LPEN: 2}, page: 1209}
+  UART9:
+    {offset: 0x79C, bus: ck_icn_apb2, kernel: [ck_ker_uart9], enable: {UART9EN: 1},
+    sleep: {UART9LPEN: 2}, page: 1210}
+  LPUART1:
+    {offset: 0x7A0, bus: ck_icn_ls_mcu, kernel: [ck_ker_lpuart1], enable: {LPUART1EN: 1},
+    sleep: {LPUART1LPEN: 2}, autonomous: {LPUART1AMEN: 3}, page: 1210}
+  I2C1:
+    {offset: 0x7A4, bus: ck_icn_apb1, kernel: [ck_ker_i2c1], enable: {I2C1EN: 1},
+    sleep: {I2C1LPEN: 2}, page: 1211}
+  I2C2:
+    {offset: 0x7A8, bus: ck_icn_apb1, kernel: [ck_ker_i2c2], enable: {I2C2EN: 1},
+    sleep: {I2C2LPEN: 2}, page: 1212}
+  I2C3:
+    {offset: 0x7AC, bus: ck_icn_apb1, kernel: [ck_ker_i2c3], enable: {I2C3EN: 1},
+    sleep: {I2C3LPEN: 2}, page: 1213}
+  I2C4:
+    {offset: 0x7B0, bus: ck_icn_apb1, kernel: [ck_ker_i2c4], enable: {I2C4EN: 1},
+    sleep: {I2C4LPEN: 2}, page: 1213}
+  I2C5:
+    {offset: 0x7B4, bus: ck_icn_apb1, kernel: [ck_ker_i2c5], enable: {I2C5EN: 1},
+    sleep: {I2C5LPEN: 2}, page: 1214}
+  I2C6:
+    {offset: 0x7B8, bus: ck_icn_apb1, kernel: [ck_ker_i2c6], enable: {I2C6EN: 1},
+    sleep: {I2C6LPEN: 2}, page: 1215}
+  I2C7:
+    {offset: 0x7BC, bus: ck_icn_apb1, kernel: [ck_ker_i2c7], enable: {I2C7EN: 1},
+    sleep: {I2C7LPEN: 2}, page: 1215}
+  I2C8:
+    {offset: 0x7C0, bus: ck_icn_ls_mcu, kernel: [ck_ker_i2c8], enable: {I2C8EN: 1},
+    sleep: {I2C8LPEN: 2}, autonomous: {I2C8AMEN: 3}, page: 1216}
+  SAI1:
+    {offset: 0x7C4, bus: ck_icn_apb2, kernel: [ck_ker_sai1], enable: {SAI1EN: 1},
+    sleep: {SAI1LPEN: 2}, page: 1217}
+  SAI2:
+    {offset: 0x7C8, bus: ck_icn_apb2, kernel: [ck_ker_sai2], enable: {SAI2EN: 1},
+    sleep: {SAI2LPEN: 2}, page: 1218}
+  SAI3:
+    {offset: 0x7CC, bus: ck_icn_apb2, kernel: [ck_ker_sai3], enable: {SAI3EN: 1},
+    sleep: {SAI3LPEN: 2}, page: 1218}
+  SAI4:
+    {offset: 0x7D0, bus: ck_icn_apb2, kernel: [ck_ker_sai4], enable: {SAI4EN: 1},
+    sleep: {SAI4LPEN: 2}, page: 1219}
+  MDF1:
+    {offset: 0x7D8, bus: ck_icn_ls_mcu, kernel: [ck_ker_mdf1], enable: {MDF1EN: 1},
+    sleep: {MDF1LPEN: 2}, page: 1220}
+  ADF1:
+    {offset: 0x7DC, bus: ck_icn_ls_mcu, kernel: [ck_ker_adf1], enable: {ADF1EN: 1},
+    sleep: {ADF1LPEN: 2}, autonomous: {ADF1AMEN: 3}, page: 1220}
+  FDCAN:
+    {offset: 0x7E0, bus: ck_icn_apb2, kernel: [ck_ker_fdcan], enable: {FDCANEN: 1},
+    sleep: {FDCANLPEN: 2}, page: 1221}
+  HDP:
+    {offset: 0x7E4, bus: ck_icn_apb3, enable: {HDPEN: 1}, page: 1222}
+  ADC12:
+    {offset: 0x7E8, bus: ck_icn_ls_mcu, kernel: [ADC12KERSEL], enable: {ADC12EN: 1},
+    sleep: {ADC12LPEN: 2}, page: 1223}
+  ADC3:
+    {offset: 0x7EC, bus: ck_icn_ls_mcu, kernel: [ADC3KERSEL], enable: {ADC3EN: 1},
+    sleep: {ADC3LPEN: 2}, page: 1224}
+  ETH1:
+    {offset: 0x7F0, bus: ck_icn_ls_mcu, kernel: [ck_ker_eth1, ck_ker_eth1ptp],
+    enable: {ETH1RXEN: 10, ETH1TXEN: 8, ETH1EN: 5, ETH1MACEN: 1},
+    sleep: {ETH1RXLPEN: 11, ETH1TXLPEN: 9, ETH1LPEN: 6, ETH1MACLPEN: 2}, stop: {ETH1STPEN: 4},
+    page: 1225}
+  ETH2:
+    {offset: 0x7F4, bus: ck_icn_ls_mcu, kernel: [ck_ker_eth2, ck_ker_eth2ptp],
+    enable: {ETH2RXEN: 10, ETH2TXEN: 8, ETH2EN: 5, ETH2MACEN: 1},
+    sleep: {ETH2RXLPEN: 11, ETH2TXLPEN: 9, ETH2LPEN: 6, ETH2MACLPEN: 2}, stop: {ETH2STPEN: 4},
+    page: 1226}
+  USBH:
+    {offset: 0x7FC, bus: ck_icn_hsl, enable: {USBHEN: 1}, sleep: {USBHLPEN: 2},
+    stop: {USBHSTPEN: 4}, page: 1228}
+  USB2PHY1:
+    {offset: 0x800, bus: null, kernel: [USB2PHY1CKREFSEL], enable: {USB2PHY1EN: 1},
+    sleep: {USB2PHY1LPEN: 2}, stop: {USB2PHY1STPEN: 4}, page: 1229}
+  USB2PHY2:
+    {offset: 0x804, bus: null, kernel: [USB2PHY2CKREFSEL], enable: {USB2PHY2EN: 1},
+    sleep: {USB2PHY2LPEN: 2}, stop: {USB2PHY2STPEN: 4}, page: 1230}
+  USB3DR:
+    {offset: 0x808, bus: ck_icn_hsl, enable: {USB3DREN: 1}, sleep: {USB3DRLPEN: 2},
+    stop: {USB3DRSTPEN: 4}, page: 1231}
+  USB3PCIEPHY:
+    {offset: 0x80C, bus: ck_icn_apb4, kernel: [USB3PCIEPHYCKREFSEL], enable: {USB3PCIEPHYEN: 1},
+    sleep: {USB3PCIEPHYLPEN: 2}, stop: {USB3PCIEPHYSTPEN: 4}, page: 1232}
+  PCIE:
+    {offset: 0x810, bus: ck_icn_ls_mcu, enable: {PCIEEN: 1}, sleep: {PCIELPEN: 2},
+    stop: {PCIESTPEN: 4}, page: 1233}
+  UCPD:
+    {offset: 0x814, bus: ck_icn_apb4, kernel: [ck_ker_usbtc], enable: {UCPDEN: 1},
+    sleep: {UCPDLPEN: 2}, page: 1234}
+  ETHSW:
+    {offset: 0x818, bus: ck_icn_ls_mcu, kernel: [ck_ker_ethsw, ck_ker_ethswref],
+    enable: {ETHSWREFEN: 21, ETHSWEN: 5, ETHSWMACEN: 1},
+    sleep: {ETHSWREFLPEN: 22, ETHSWLPEN: 6, ETHSWMACLPEN: 2}, page: 1234}
+  ETHSWACM:
+    {offset: 0x81C, bus: ck_icn_ls_mcu, enable: {ETHSWACMEN: 1}, sleep: {ETHSWACMLPEN: 2},
+    page: 1236}
+  ETHSWACMMSG:
+    {offset: 0x820, bus: ck_icn_ls_mcu, enable: {ETHSWACMMSGEN: 1}, sleep: {ETHSWACMMSGLPEN: 2},
+    page: 1236}
+  STGEN:
+    {offset: 0x824, bus: ck_icn_apb4, kernel: [ck_ker_stgen], enable: {STGENEN: 1},
+    sleep: {STGENLPEN: 2}, stop: {STGENSTPEN: 4}, page: 1237}
+  SDMMC1:
+    {offset: 0x830, bus: ck_icn_sdmmc, kernel: [ck_ker_sdmmc1], enable: {SDMMC1EN: 1},
+    sleep: {SDMMC1LPEN: 2}, page: 1238}
+  SDMMC2:
+    {offset: 0x834, bus: ck_icn_sdmmc, kernel: [ck_ker_sdmmc2], enable: {SDMMC2EN: 1},
+    sleep: {SDMMC2LPEN: 2}, page: 1239}
+  SDMMC3:
+    {offset: 0x838, bus: ck_icn_sdmmc, kernel: [ck_ker_sdmmc3], enable: {SDMMC3EN: 1},
+    sleep: {SDMMC3LPEN: 2}, page: 1240}
+  GPU:
+    {offset: 0x83C, bus: ck_icn_ls_mcu, kernel: [ck_icn_m_gpu], enable: {GPUEN: 1},
+    sleep: {GPULPEN: 2}, page: 1241}
+  LTDC:
+    {offset: 0x840, bus: ck_icn_apb4, kernel: [ck_ker_ltdc], enable: {LTDCEN: 1},
+    sleep: {LTDCLPEN: 2}, page: 1241}
+  DSI:
+    {offset: 0x844, bus: ck_icn_apb4, kernel: [DSIPHYCKREFSEL, ck_ker_ltdc], enable: {DSIEN: 1},
+    sleep: {DSILPEN: 2}, page: 1242}
+  LVDS:
+    {offset: 0x850, bus: ck_icn_apb4, kernel: [LVDSPHYCKREFSEL, ck_ker_ltdc],
+    enable: {LVDSEN: 1}, sleep: {LVDSLPEN: 2}, page: 1243}
+  CSI:
+    {offset: 0x858, bus: ck_icn_apb4, kernel: [ck_ker_csitxesc, ck_ker_csiphy, ck_ker_dcmipp],
+    enable: {CSIEN: 1}, sleep: {CSILPEN: 2}, page: 1244}
+  DCMIPP:
+    {offset: 0x85C, bus: ck_icn_apb4, kernel: [ck_ker_dcmipp], enable: {DCMIPPEN: 1},
+    sleep: {DCMIPPLPEN: 2}, page: 1245}
+  CCI:
+    {offset: 0x860, bus: ck_icn_ls_mcu, enable: {CCIEN: 1}, sleep: {CCILPEN: 2}, page: 1245}
+  VDEC:
+    {offset: 0x864, bus: ck_icn_apb4, enable: {VDECEN: 1}, sleep: {VDECLPEN: 2}, page: 1246}
+  VENC:
+    {offset: 0x868, bus: ck_icn_apb4, enable: {VENCEN: 1}, sleep: {VENCLPEN: 2}, page: 1247}
+  RNG:
+    {offset: 0x870, bus: ck_icn_ls_mcu, enable: {RNGEN: 1}, sleep: {RNGLPEN: 2}, page: 1247}
+  PKA:
+    {offset: 0x874, bus: ck_icn_ls_mcu, enable: {PKAEN: 1}, sleep: {PKALPEN: 2}, page: 1248}
+  SAES:
+    {offset: 0x878, bus: ck_icn_ls_mcu, kernel: [ck_icn_ddr], enable: {SAESEN: 1},
+    sleep: {SAESLPEN: 2}, page: 1249}
+  HASH:
+    {offset: 0x87C, bus: ck_icn_ls_mcu, enable: {HASHEN: 1}, sleep: {HASHLPEN: 2}, page: 1249}
+  CRYP1:
+    {offset: 0x880, bus: ck_icn_ls_mcu, enable: {CRYP1EN: 1}, sleep: {CRYP1LPEN: 2}, page: 1250}
+  CRYP2:
+    {offset: 0x884, bus: ck_icn_ls_mcu, enable: {CRYP2EN: 1}, sleep: {CRYP2LPEN: 2}, page: 1251}
+  IWDG1:
+    {offset: 0x888, bus: ck_icn_apb3, kernel: [lsi_ck], enable: {IWDG1EN: 1},
+    sleep: {IWDG1LPEN: 2}, page: 1251}
+  IWDG2:
+    {offset: 0x88C, bus: ck_icn_apb3, kernel: [lsi_ck], enable: {IWDG2EN: 1},
+    sleep: {IWDG2LPEN: 2}, page: 1252}
+  IWDG3:
+    {offset: 0x890, bus: ck_icn_apb3, kernel: [lsi_ck], enable: {IWDG3EN: 1},
+    sleep: {IWDG3LPEN: 2}, page: 1253}
+  IWDG4:
+    {offset: 0x894, bus: ck_icn_apb3, kernel: [lsi_ck], enable: {IWDG4EN: 1},
+    sleep: {IWDG4LPEN: 2}, page: 1253}
+  IWDG5:
+    {offset: 0x898, bus: ck_icn_ls_mcu, kernel: [lsi_ck], enable: {IWDG5EN: 1},
+    sleep: {IWDG5LPEN: 2}, autonomous: {IWDG5AMEN: 3}, page: 1254}
+  WWDG1:
+    {offset: 0x89C, bus: ck_icn_apb3, enable: {WWDG1EN: 1}, sleep: {WWDG1LPEN: 2}, page: 1255}
+  WWDG2:
+    {offset: 0x8A0, bus: ck_icn_ls_mcu, enable: {WWDG2EN: 1}, sleep: {WWDG2LPEN: 2},
+    autonomous: {WWDG2AMEN: 3}, page: 1256}
+  VREFBUF:
+    {offset: 0x8A8, bus: ck_icn_apb3, enable: {VREFBUFEN: 1}, sleep: {VREFBUFLPEN: 2},
+    page: 1257}
+  DTS:
+    {offset: 0x8AC, bus: ck_icn_apb3, kernel: [DTSKERSEL], enable: {DTSEN: 1},
+    sleep: {DTSLPEN: 2}, page: 1257}
+  CRC:
+    {offset: 0x8B4, bus: ck_icn_ls_mcu, enable: {CRCEN: 1}, sleep: {CRCLPEN: 2}, page: 1258}
+  SERC:
+    {offset: 0x8B8, bus: ck_icn_apb3, enable: {SERCEN: 1}, sleep: {SERCLPEN: 2}, page: 1259}
+  OSPIIOM:
+    {offset: 0x8BC, bus: ck_icn_ls_mcu, enable: {OSPIIOMEN: 1}, sleep: {OSPIIOMLPEN: 2},
+    page: 1260}
+  GICV2M:
+    {offset: 0x8C0, bus: ck_icn_apb4, enable: {GICV2MEN: 1}, sleep: {GICV2MLPEN: 2}, page: 1260}
+  I3C1:
+    {offset: 0x8C8, bus: ck_icn_apb1, kernel: [ck_ker_i3c1], enable: {I3C1EN: 1},
+    sleep: {I3C1LPEN: 2}, page: 1261}
+  I3C2:
+    {offset: 0x8CC, bus: ck_icn_apb1, kernel: [ck_ker_i3c2], enable: {I3C2EN: 1},
+    sleep: {I3C2LPEN: 2}, page: 1262}
+  I3C3:
+    {offset: 0x8D0, bus: ck_icn_apb1, kernel: [ck_ker_i3c3], enable: {I3C3EN: 1},
+    sleep: {I3C3LPEN: 2}, page: 1262}
+  I3C4:
+    {offset: 0x8D4, bus: ck_icn_ls_mcu, kernel: [ck_ker_i3c4], enable: {I3C4EN: 1},
+    sleep: {I3C4LPEN: 2}, autonomous: {I3C4AMEN: 3}, page: 1263}
+
+#
+# Places where the manual disagrees with itself or is not clear. "used" is what this file follows.
+#
+doubts:
+  - {topic: "SSMODRST in fractional mode", page: [978, 979, 981],
+     says: "only the integer and spread spectrum sequences tell about it",
+     used: "released, because the integer sequence uses it to load 0 into the modulator"}
+  - {topic: "hsi_ck, hse_ck and msi_ck as channel sources", page: [996, 997, 998, 1266],
+     says: "XBARxSEL has them, the channel table has only the ker clocks",
+     used: "hsi_ck for all channels, the others where the table has the ker clock"}
+  - {topic: "Reset value of PLLxCFGR4", page: [1179, 1295], says: "two values in one line",
+     used: "PLL2 0x0, PLL3 0x600 (register map)"}
+  - {topic: "PLL output formula", page: 978, says: "the register text reads / POSTDIV1 * POSTDIV2",
+     used: "divided by both, as in the formula and the block diagram"}
+  - {topic: "Reset values of FCALCOBS0CFGR, FCALCOBS1CFGR, FCALCREFCFGR", page: [1270, 1273, 1275],
+     says: "the register map gives 0x06000087, 0x04000087 and 0x00000000",
+     used: "the register pages, which also set reserved bits: read them on a board"}
+  - {topic: "Offsets of TIM10CFGR to TIM17CFGR", page: [1188, 1296],
+     says: "the formula in the register map, 0x700 + 4 * (x - 1), gives 4 more",
+     used: "the register pages, 0x720 to 0x73C; the last address in the map agrees"}
+  - {topic: "Number of PLLs in the RCC", page: [976, 981], says: "text says five PLLs",
+     used: "PLL4 to PLL8 plus PLL2 and PLL3 with the same registers"}
+  - {topic: "USB and PCIe PHY reference", page: [997, 998, 1056, 1058, 1059],
+     says: "the channel table gives a maximum of 24 or 25 MHz",
+     used: "that maximum; the PHYs accept only 19.2, 20 or 24 MHz"}
+  - {topic: "Bus clock of USB2PHY1 and USB2PHY2", page: [986, 987],
+     says: "not in the bus clock tables", used: "bus: null"}

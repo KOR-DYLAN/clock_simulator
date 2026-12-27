@@ -1,0 +1,2470 @@
+# SPDX-License-Identifier: BSD-3-Clause
+#
+# STM32MP23/25: every RCC register, and the CA35SS registers that control PLL1.
+#
+# access: RW, RO, WO, RS (read, write 1 to set), RC_W1 (read, write 1 to clear).
+# array:  address = base + offset + stride * (index - first).
+# rif:    number of the RIF resource that guards writing (clock.yaml, "access"); no rif key means
+#         that the register follows the RIF setting of its peripheral, or has its own rule.
+# Bits that are not listed are reserved.
+
+document: {title: "STM32MP23/25xx Reference Manual", number: "RM0457 Rev 5",
+           vendor: STMicroelectronics}
+
+rcc:
+  base: 0x44200000
+  base_secure: 0x54200000
+  size: 0x10000
+
+rcc_registers:
+  RCC_SECCFGR0:
+    offset: 0x000
+    reset: 0x00000000
+    page: 1080
+    fields:
+      SEC: {bits: "31:0", access: RW}
+
+  RCC_SECCFGR1:
+    offset: 0x004
+    reset: 0x00000000
+    page: 1081
+    fields:
+      SEC: {bits: "31:0", access: RW}
+
+  RCC_SECCFGR2:
+    offset: 0x008
+    reset: 0x00000000
+    page: 1082
+    fields:
+      SEC: {bits: "31:0", access: RW}
+
+  RCC_SECCFGR3:
+    offset: 0x00C
+    reset: 0x00000000
+    page: 1082
+    fields:
+      SEC: {bits: "17:0", access: RW}
+
+  RCC_PRIVCFGR0:
+    offset: 0x010
+    reset: 0x00000000
+    page: 1083
+    fields:
+      PRIV: {bits: "31:0", access: RW}
+
+  RCC_PRIVCFGR1:
+    offset: 0x014
+    reset: 0x00000000
+    page: 1084
+    fields:
+      PRIV: {bits: "31:0", access: RW}
+
+  RCC_PRIVCFGR2:
+    offset: 0x018
+    reset: 0x00000000
+    page: 1084
+    fields:
+      PRIV: {bits: "31:0", access: RW}
+
+  RCC_PRIVCFGR3:
+    offset: 0x01C
+    reset: 0x00000000
+    page: 1085
+    fields:
+      PRIV: {bits: "17:0", access: RW}
+
+  RCC_RCFGLOCKR0:
+    offset: 0x020
+    reset: 0x00000000
+    page: 1086
+    fields:
+      RLOCK: {bits: "31:0", access: RW}
+
+  RCC_RCFGLOCKR1:
+    offset: 0x024
+    reset: 0x00000000
+    page: 1086
+    fields:
+      RLOCK: {bits: "31:0", access: RW}
+
+  RCC_RCFGLOCKR2:
+    offset: 0x028
+    reset: 0x00000000
+    page: 1087
+    fields:
+      RLOCK: {bits: "31:0", access: RW}
+
+  RCC_RCFGLOCKR3:
+    offset: 0x02C
+    reset: 0x00000000
+    page: 1087
+    fields:
+      RLOCK: {bits: "17:0", access: RW}
+
+  RCC_RxCIDCFGR:
+    offset: 0x030
+    reset: 0x00000000
+    page: 1088
+    array: {index: x, first: 0, last: 113, stride: 0x08}
+    fields:
+      SEMWLC: {bits: "23:16", access: RW}
+      SCID: {bits: "6:4", access: RW}
+      SEM_EN: {bits: 1, access: RW}
+      CFEN: {bits: 0, access: RW}
+
+  RCC_RxSEMCR:
+    offset: 0x034
+    reset: 0x00000000
+    page: 1089
+    array: {index: x, first: 0, last: 113, stride: 0x08}
+    fields:
+      SEMCID: {bits: "6:4", access: RO}
+      SEM_MUTEX: {bits: 0, access: RW}
+
+  RCC_GRSTCSETR:
+    offset: 0x400
+    reset: 0x00000000
+    page: 1090
+    rif: 66
+    fields:
+      SYSRST: {bits: 0, access: RS}
+
+  RCC_C1RSTCSETR:
+    offset: 0x404
+    reset: 0x00000000
+    page: 1090
+    rif: 66
+    fields:
+      C1RST: {bits: 0, access: RS}
+
+  RCC_C1P1RSTCSETR:
+    offset: 0x408
+    reset: 0x00000000
+    page: 1091
+    rif: 70
+    fields:
+      C1P1RST: {bits: 1, access: RS}
+      C1P1PORRST: {bits: 0, access: RS}
+
+  RCC_C2RSTCSETR:
+    offset: 0x40C
+    reset: 0x00000000
+    page: 1092
+    rif: 66
+    fields:
+      C2RST: {bits: 0, access: RS}
+
+  RCC_HWRSTSCLRR:
+    offset: 0x410
+    reset: 0x00000015
+    page: 1092
+    rif: 66
+    fields:
+      RETECCFAILRESTRSTF: {bits: 14, access: RC_W1}
+      RETECCFAILCRCRSTF: {bits: 13, access: RC_W1}
+      RETCRCERRRSTF: {bits: 12, access: RC_W1}
+      IWDG5SYSRSTF: {bits: 11, access: RC_W1}
+      IWDG4SYSRSTF: {bits: 10, access: RC_W1}
+      IWDG3SYSRSTF: {bits: 9, access: RC_W1}
+      IWDG2SYSRSTF: {bits: 8, access: RC_W1}
+      IWDG1SYSRSTF: {bits: 7, access: RC_W1}
+      SYSC2RSTF: {bits: 6, access: RC_W1}
+      SYSC1RSTF: {bits: 5, access: RC_W1}
+      VCORERSTF: {bits: 4, access: RC_W1}
+      HCSSRSTF: {bits: 3, access: RC_W1}
+      PADRSTF: {bits: 2, access: RC_W1}
+      BORRSTF: {bits: 1, access: RC_W1}
+      PORRSTF: {bits: 0, access: RC_W1}
+
+  RCC_C1HWRSTSCLRR:
+    offset: 0x414
+    reset: 0x00000003
+    page: 1095
+    rif: 70
+    fields:
+      C1P1RSTF: {bits: 2, access: RC_W1}
+      C1RSTF: {bits: 1, access: RC_W1}
+      VCPURSTF: {bits: 0, access: RC_W1}
+
+  RCC_C2HWRSTSCLRR:
+    offset: 0x418
+    reset: 0x00000001
+    page: 1096
+    rif: 71
+    fields:
+      C2RSTF: {bits: 0, access: RC_W1}
+
+  RCC_C1BOOTRSTSSETR:
+    offset: 0x41C
+    reset: 0x00000000
+    page: 1096
+    rif: 70
+    fields:
+      D2STBYRSTF: {bits: 23, access: RS}
+      D1STBYRSTF: {bits: 22, access: RS}
+      STBYC1RSTF: {bits: 20, access: RS}
+      RETECCFAILRESTRSTF: {bits: 19, access: RS}
+      RETECCFAILCRCRSTF: {bits: 18, access: RS}
+      RETCRCERRRSTF: {bits: 17, access: RS}
+      C1P1RSTF: {bits: 16, access: RS}
+      C1RSTF: {bits: 13, access: RS}
+      IWDG5SYSRSTF: {bits: 12, access: RS}
+      IWDG4SYSRSTF: {bits: 11, access: RS}
+      IWDG3SYSRSTF: {bits: 10, access: RS}
+      IWDG2SYSRSTF: {bits: 9, access: RS}
+      IWDG1SYSRSTF: {bits: 8, access: RS}
+      SYSC2RSTF: {bits: 7, access: RS}
+      SYSC1RSTF: {bits: 6, access: RS}
+      VCPURSTF: {bits: 5, access: RS}
+      VCORERSTF: {bits: 4, access: RS}
+      HCSSRSTF: {bits: 3, access: RS}
+      PADRSTF: {bits: 2, access: RS}
+      BORRSTF: {bits: 1, access: RS}
+      PORRSTF: {bits: 0, access: RS}
+
+  RCC_C1BOOTRSTSCLRR:
+    offset: 0x420
+    reset: 0x00000000
+    page: 1099
+    rif: 70
+    fields:
+      D2STBYRSTF: {bits: 23, access: RC_W1}
+      D1STBYRSTF: {bits: 22, access: RC_W1}
+      STBYC1RSTF: {bits: 20, access: RC_W1}
+      RETECCFAILRESTRSTF: {bits: 19, access: RC_W1}
+      RETECCFAILCRCRSTF: {bits: 18, access: RC_W1}
+      RETCRCERRRSTF: {bits: 17, access: RC_W1}
+      C1P1RSTF: {bits: 16, access: RC_W1}
+      C1RSTF: {bits: 13, access: RC_W1}
+      IWDG5SYSRSTF: {bits: 12, access: RC_W1}
+      IWDG4SYSRSTF: {bits: 11, access: RC_W1}
+      IWDG3SYSRSTF: {bits: 10, access: RC_W1}
+      IWDG2SYSRSTF: {bits: 9, access: RC_W1}
+      IWDG1SYSRSTF: {bits: 8, access: RC_W1}
+      SYSC2RSTF: {bits: 7, access: RC_W1}
+      SYSC1RSTF: {bits: 6, access: RC_W1}
+      VCPURSTF: {bits: 5, access: RC_W1}
+      VCORERSTF: {bits: 4, access: RC_W1}
+      HCSSRSTF: {bits: 3, access: RC_W1}
+      PADRSTF: {bits: 2, access: RC_W1}
+      BORRSTF: {bits: 1, access: RC_W1}
+      PORRSTF: {bits: 0, access: RC_W1}
+
+  RCC_C2BOOTRSTSSETR:
+    offset: 0x424
+    reset: 0x00000000
+    page: 1101
+    rif: 71
+    fields:
+      D2STBYRSTF: {bits: 23, access: RS}
+      STBYC2RSTF: {bits: 21, access: RS}
+      RETECCFAILRESTRSTF: {bits: 19, access: RS}
+      RETECCFAILCRCRSTF: {bits: 18, access: RS}
+      RETCRCERRRSTF: {bits: 17, access: RS}
+      C2RSTF: {bits: 14, access: RS}
+      IWDG5SYSRSTF: {bits: 12, access: RS}
+      IWDG4SYSRSTF: {bits: 11, access: RS}
+      IWDG3SYSRSTF: {bits: 10, access: RS}
+      IWDG2SYSRSTF: {bits: 9, access: RS}
+      IWDG1SYSRSTF: {bits: 8, access: RS}
+      SYSC2RSTF: {bits: 7, access: RS}
+      SYSC1RSTF: {bits: 6, access: RS}
+      VCORERSTF: {bits: 4, access: RS}
+      HCSSRSTF: {bits: 3, access: RS}
+      PADRSTF: {bits: 2, access: RS}
+      BORRSTF: {bits: 1, access: RS}
+      PORRSTF: {bits: 0, access: RS}
+
+  RCC_C2BOOTRSTSCLRR:
+    offset: 0x428
+    reset: 0x00000000
+    page: 1104
+    rif: 71
+    fields:
+      D2STBYRSTF: {bits: 23, access: RC_W1}
+      STBYC2RSTF: {bits: 21, access: RC_W1}
+      RETECCFAILRESTRSTF: {bits: 19, access: RC_W1}
+      RETECCFAILCRCRSTF: {bits: 18, access: RC_W1}
+      RETCRCERRRSTF: {bits: 17, access: RC_W1}
+      C2RSTF: {bits: 14, access: RC_W1}
+      IWDG5SYSRSTF: {bits: 12, access: RC_W1}
+      IWDG4SYSRSTF: {bits: 11, access: RC_W1}
+      IWDG3SYSRSTF: {bits: 10, access: RC_W1}
+      IWDG2SYSRSTF: {bits: 9, access: RC_W1}
+      IWDG1SYSRSTF: {bits: 8, access: RC_W1}
+      SYSC2RSTF: {bits: 7, access: RC_W1}
+      SYSC1RSTF: {bits: 6, access: RC_W1}
+      VCORERSTF: {bits: 4, access: RC_W1}
+      HCSSRSTF: {bits: 3, access: RC_W1}
+      PADRSTF: {bits: 2, access: RC_W1}
+      BORRSTF: {bits: 1, access: RC_W1}
+      PORRSTF: {bits: 0, access: RC_W1}
+
+  RCC_C1SREQSETR:
+    offset: 0x42C
+    reset: 0x00000000
+    page: 1106
+    rif: 70
+    fields:
+      ESLPREQ: {bits: 16, access: RS}
+      STPREQ_P1: {bits: 1, access: RS}
+      STPREQ_P0: {bits: 0, access: RS}
+
+  RCC_C1SREQCLRR:
+    offset: 0x430
+    reset: 0x00000000
+    page: 1107
+    rif: 70
+    fields:
+      ESLPREQ: {bits: 16, access: RC_W1}
+      STPREQ_P1: {bits: 1, access: RC_W1}
+      STPREQ_P0: {bits: 0, access: RC_W1}
+
+  RCC_CPUBOOTCR:
+    offset: 0x434
+    reset: 0x00000000
+    page: 1108
+    rif: 67
+    fields:
+      BOOT_CPU1: {bits: 1, access: RW}
+      BOOT_CPU2: {bits: 0, access: RW}
+
+  RCC_STBYBOOTCR:
+    offset: 0x438
+    reset: 0x00000000
+    page: 1108
+    rif: 67
+    fields:
+      RET_CRCERR_RSTEN: {bits: 8, access: RW}
+      CPU1_HW_BEN: {bits: 5, access: RO}
+      CPU2_HW_BEN: {bits: 4, access: RO}
+      COLD_CPU2: {bits: 2, access: RWO}
+      CPU_BEN_SEL: {bits: 1, access: RW}
+
+  RCC_LEGBOOTCR:
+    offset: 0x43C
+    reset: 0x00000000
+    page: 1110
+    rif: 67
+    fields:
+      LEGACY_BEN: {bits: 0, access: RWO}
+
+  RCC_BDCR:
+    offset: 0x440
+    reset: 0x00000020
+    page: 1110
+    rif: 69
+    fields:
+      VSWRST: {bits: 31, access: RW}
+      C3SYSTICKSEL: {bits: 25, access: RW}
+      MSIFREQSEL: {bits: 24, access: RW}
+      RTCCKEN: {bits: 20, access: RW}
+      RTCSRC: {bits: "17:16", access: RWO}
+      LSIRDY: {bits: 10, access: RO}
+      LSION: {bits: 9, access: RW}
+      LSECSSD: {bits: 8, access: RO}
+      LSEGFON: {bits: 7, access: RW}
+      LSECSSON: {bits: 6, access: RW}
+      LSEDRV: {bits: "5:4", access: RW}
+      LSEDIGBYP: {bits: 3, access: RW}
+      LSERDY: {bits: 2, access: RO}
+      LSEBYP: {bits: 1, access: RW}
+      LSEON: {bits: 0, access: RW}
+
+  RCC_D3DCR:
+    offset: 0x444
+    reset: 0x00000000
+    page: 1113
+    rif: 69
+    fields:
+      D3PERCKSEL: {bits: "17:16", access: RW}
+      MSIRDY: {bits: 2, access: RO}
+      MSIKERON: {bits: 1, access: RW}
+      MSION: {bits: 0, access: RW}
+
+  RCC_D3DSR:
+    offset: 0x448
+    reset: 0x00000000
+    page: 1114
+    fields:
+      D3STATE: {bits: "1:0", access: RO}
+
+  RCC_RDCR:
+    offset: 0x44C
+    reset: 0x06000000
+    page: 1114
+    rif: 68
+    fields:
+      EADLY: {bits: "27:24", access: RW}
+      MRD: {bits: "20:16", access: RW}
+
+  RCC_C1MSRDCR:
+    offset: 0x450
+    reset: 0x00000000
+    page: 1115
+    rif: 70
+    fields:
+      C1MSRST: {bits: 8, access: RS}
+      C1MSRD: {bits: "4:0", access: RW}
+
+  RCC_PWRLPDLYCR:
+    offset: 0x454
+    reset: 0x00000000
+    page: 1116
+    rif: 67
+    fields:
+      CPU2TMPSKP: {bits: 24, access: RW}
+      PWRLP_DLY: {bits: "21:0", access: RW}
+
+  RCC_C1CIESETR:
+    offset: 0x458
+    reset: 0x00000000
+    page: 1117
+    rif: 70
+    fields:
+      WKUPIE: {bits: 20, access: RW}
+      LSECSSIE: {bits: 16, access: RW}
+      PLL8RDYIE: {bits: 12, access: RW}
+      PLL7RDYIE: {bits: 11, access: RW}
+      PLL6RDYIE: {bits: 10, access: RW}
+      PLL5RDYIE: {bits: 9, access: RW}
+      PLL4RDYIE: {bits: 8, access: RW}
+      PLL3RDYIE: {bits: 7, access: RW}
+      PLL2RDYIE: {bits: 6, access: RW}
+      PLL1RDYIE: {bits: 5, access: RW}
+      MSIRDYIE: {bits: 4, access: RW}
+      HSERDYIE: {bits: 3, access: RW}
+      HSIRDYIE: {bits: 2, access: RW}
+      LSERDYIE: {bits: 1, access: RW}
+      LSIRDYIE: {bits: 0, access: RW}
+
+  RCC_C1CIFCLRR:
+    offset: 0x45C
+    reset: 0x00000004
+    page: 1119
+    rif: 70
+    fields:
+      WKUPF: {bits: 20, access: RC_W1}
+      LSECSSF: {bits: 16, access: RC_W1}
+      PLL8RDYF: {bits: 12, access: RC_W1}
+      PLL7RDYF: {bits: 11, access: RC_W1}
+      PLL6RDYF: {bits: 10, access: RC_W1}
+      PLL5RDYF: {bits: 9, access: RC_W1}
+      PLL4RDYF: {bits: 8, access: RC_W1}
+      PLL3RDYF: {bits: 7, access: RC_W1}
+      PLL2RDYF: {bits: 6, access: RC_W1}
+      PLL1RDYF: {bits: 5, access: RC_W1}
+      MSIRDYF: {bits: 4, access: RC_W1}
+      HSERDYF: {bits: 3, access: RC_W1}
+      HSIRDYF: {bits: 2, access: RC_W1}
+      LSERDYF: {bits: 1, access: RC_W1}
+      LSIRDYF: {bits: 0, access: RC_W1}
+
+  RCC_C2CIESETR:
+    offset: 0x460
+    reset: 0x00000000
+    page: 1121
+    rif: 71
+    fields:
+      WKUPIE: {bits: 20, access: RW}
+      LSECSSIE: {bits: 16, access: RW}
+      PLL8RDYIE: {bits: 12, access: RW}
+      PLL7RDYIE: {bits: 11, access: RW}
+      PLL6RDYIE: {bits: 10, access: RW}
+      PLL5RDYIE: {bits: 9, access: RW}
+      PLL4RDYIE: {bits: 8, access: RW}
+      PLL3RDYIE: {bits: 7, access: RW}
+      PLL2RDYIE: {bits: 6, access: RW}
+      PLL1RDYIE: {bits: 5, access: RW}
+      MSIRDYIE: {bits: 4, access: RW}
+      HSERDYIE: {bits: 3, access: RW}
+      HSIRDYIE: {bits: 2, access: RW}
+      LSERDYIE: {bits: 1, access: RW}
+      LSIRDYIE: {bits: 0, access: RW}
+
+  RCC_C2CIFCLRR:
+    offset: 0x464
+    reset: 0x00000004
+    page: 1123
+    rif: 71
+    fields:
+      WKUPF: {bits: 20, access: RC_W1}
+      LSECSSF: {bits: 16, access: RC_W1}
+      PLL8RDYF: {bits: 12, access: RC_W1}
+      PLL7RDYF: {bits: 11, access: RC_W1}
+      PLL6RDYF: {bits: 10, access: RC_W1}
+      PLL5RDYF: {bits: 9, access: RC_W1}
+      PLL4RDYF: {bits: 8, access: RC_W1}
+      PLL3RDYF: {bits: 7, access: RC_W1}
+      PLL2RDYF: {bits: 6, access: RC_W1}
+      PLL1RDYF: {bits: 5, access: RC_W1}
+      MSIRDYF: {bits: 4, access: RC_W1}
+      HSERDYF: {bits: 3, access: RC_W1}
+      HSIRDYF: {bits: 2, access: RC_W1}
+      LSERDYF: {bits: 1, access: RC_W1}
+      LSIRDYF: {bits: 0, access: RC_W1}
+
+  RCC_IWDGC1FZSETR:
+    offset: 0x468
+    reset: 0x00000000
+    page: 1125
+    rif: 70
+    fields:
+      FZ_IWDG2: {bits: 1, access: RS}
+      FZ_IWDG1: {bits: 0, access: RS}
+
+  RCC_IWDGC1FZCLRR:
+    offset: 0x46C
+    reset: 0x00000000
+    page: 1125
+    rif: 70
+    fields:
+      FZ_IWDG2: {bits: 1, access: RC_W1}
+      FZ_IWDG1: {bits: 0, access: RC_W1}
+
+  RCC_IWDGC1CFGSETR:
+    offset: 0x470
+    reset: 0x00000000
+    page: 1126
+    rif: 70
+    fields:
+      IWDG2_KERRST: {bits: 18, access: RS}
+      IWDG2_SYSRSTEN: {bits: 2, access: RS}
+      IWDG1_SYSRSTEN: {bits: 0, access: RS}
+
+  RCC_IWDGC1CFGCLRR:
+    offset: 0x474
+    reset: 0x00000000
+    page: 1127
+    rif: 70
+    fields:
+      IWDG2_KERRST: {bits: 18, access: RC_W1}
+      IWDG2_SYSRSTEN: {bits: 2, access: RC_W1}
+      IWDG1_SYSRSTEN: {bits: 0, access: RC_W1}
+
+  RCC_IWDGC2FZSETR:
+    offset: 0x478
+    reset: 0x00000000
+    page: 1128
+    rif: 71
+    fields:
+      FZ_IWDG4: {bits: 1, access: RS}
+      FZ_IWDG3: {bits: 0, access: RS}
+
+  RCC_IWDGC2FZCLRR:
+    offset: 0x47C
+    reset: 0x00000000
+    page: 1129
+    rif: 71
+    fields:
+      FZ_IWDG4: {bits: 1, access: RC_W1}
+      FZ_IWDG3: {bits: 0, access: RC_W1}
+
+  RCC_IWDGC2CFGSETR:
+    offset: 0x480
+    reset: 0x00000000
+    page: 1130
+    rif: 71
+    fields:
+      IWDG4_KERRST: {bits: 18, access: RS}
+      IWDG4_SYSRSTEN: {bits: 2, access: RS}
+      IWDG3_SYSRSTEN: {bits: 0, access: RS}
+
+  RCC_IWDGC2CFGCLRR:
+    offset: 0x484
+    reset: 0x00000000
+    page: 1131
+    rif: 71
+    fields:
+      IWDG4_KERRST: {bits: 18, access: RC_W1}
+      IWDG4_SYSRSTEN: {bits: 2, access: RC_W1}
+      IWDG3_SYSRSTEN: {bits: 0, access: RC_W1}
+
+  RCC_IWDGC3CFGSETR:
+    offset: 0x488
+    reset: 0x00000000
+    page: 1132
+    rif: 72
+    fields:
+      IWDG5_SYSRSTEN: {bits: 0, access: RS}
+
+  RCC_IWDGC3CFGCLRR:
+    offset: 0x48C
+    reset: 0x00000000
+    page: 1132
+    rif: 72
+    fields:
+      IWDG5_SYSRSTEN: {bits: 0, access: RC_W1}
+
+  RCC_C3CFGR:
+    offset: 0x490
+    reset: 0x00000005
+    page: 1133
+    rif: 72
+    fields:
+      I3C4C3EN: {bits: 27, access: RW}
+      RTCC3EN: {bits: 26, access: RW}
+      LPDMAC3EN: {bits: 25, access: RW}
+      GPIOZC3EN: {bits: 24, access: RW}
+      ADF1C3EN: {bits: 23, access: RW}
+      I2C8C3EN: {bits: 21, access: RW}
+      LPUART1C3EN: {bits: 20, access: RW}
+      SPI8C3EN: {bits: 19, access: RW}
+      LPTIM5C3EN: {bits: 18, access: RW}
+      LPTIM4C3EN: {bits: 17, access: RW}
+      LPTIM3C3EN: {bits: 16, access: RW}
+      C3AMEN: {bits: 3, access: RW}
+      C3LPEN: {bits: 2, access: RW}
+      C3EN: {bits: 1, access: RW}
+      C3RST: {bits: 0, access: RW}
+
+  RCC_MCO1CFGR:
+    offset: 0x494
+    reset: 0x00000000
+    page: 1135
+    rif: 108
+    fields:
+      MCO1ON: {bits: 8, access: RW}
+      MCO1SEL: {bits: 0, access: RW}
+
+  RCC_MCO2CFGR:
+    offset: 0x498
+    reset: 0x00000000
+    page: 1136
+    rif: 109
+    fields:
+      MCO2ON: {bits: 8, access: RW}
+      MCO2SEL: {bits: 0, access: RW}
+
+  RCC_OCENSETR:
+    offset: 0x49C
+    reset: 0x00000001
+    page: 1137
+    rif: 69
+    fields:
+      HSECSSON: {bits: 11, access: RS}
+      HSEBYP: {bits: 10, access: RS}
+      HSEKERON: {bits: 9, access: RS}
+      HSEON: {bits: 8, access: RS}
+      HSEDIGBYP: {bits: 7, access: RS}
+      HSEDIV2BYP: {bits: 6, access: RS}
+      HSEDIV2ON: {bits: 5, access: RS}
+      HSIKERON: {bits: 1, access: RS}
+      HSION: {bits: 0, access: RS}
+
+  RCC_OCENCLRR:
+    offset: 0x4A0
+    reset: 0x00000001
+    page: 1138
+    rif: 69
+    fields:
+      HSEBYP: {bits: 10, access: RC_W1}
+      HSEKERON: {bits: 9, access: RC_W1}
+      HSEON: {bits: 8, access: RC_W1}
+      HSEDIGBYP: {bits: 7, access: RC_W1}
+      HSEDIV2BYP: {bits: 6, access: RC_W1}
+      HSEDIV2ON: {bits: 5, access: RC_W1}
+      HSIKERON: {bits: 1, access: RC_W1}
+      HSION: {bits: 0, access: RC_W1}
+
+  RCC_OCRDYR:
+    offset: 0x4A4
+    reset: 0x00000001
+    page: 1139
+    fields:
+      CKREST: {bits: 25, access: RO}
+      HSERDY: {bits: 8, access: RO}
+      HSIRDY: {bits: 0, access: RO}
+
+  RCC_HSICFGR:
+    offset: 0x4A8
+    reset: 0x00000000
+    page: 1140
+    rif: 69
+    fields:
+      HSICAL: {bits: "24:16", access: RO}
+      HSITRIM: {bits: "14:8", access: RW}
+
+  RCC_MSICFGR:
+    offset: 0x4AC
+    reset: 0x00001000
+    page: 1141
+    rif: 69
+    fields:
+      MSICAL: {bits: "23:16", access: RO}
+      MSITRIM: {bits: "12:8", access: RW}
+
+  RCC_RTCDIVR:
+    offset: 0x4B0
+    reset: 0x00000000
+    page: 1142
+    rif: 69
+    fields:
+      RTCDIV: {bits: "5:0", access: RW}
+
+  RCC_APB1DIVR:
+    offset: 0x4B4
+    reset: 0x80000000
+    page: 1142
+    rif: 69
+    fields:
+      APB1DIVRDY: {bits: 31, access: RO}
+      APB1DIV: {bits: "2:0", access: RW}
+
+  RCC_APB2DIVR:
+    offset: 0x4B8
+    reset: 0x80000000
+    page: 1143
+    rif: 69
+    fields:
+      APB2DIVRDY: {bits: 31, access: RO}
+      APB2DIV: {bits: "2:0", access: RW}
+
+  RCC_APB3DIVR:
+    offset: 0x4BC
+    reset: 0x80000000
+    page: 1144
+    rif: 69
+    fields:
+      APB3DIVRDY: {bits: 31, access: RO}
+      APB3DIV: {bits: "2:0", access: RW}
+
+  RCC_APB4DIVR:
+    offset: 0x4C0
+    reset: 0x80000000
+    page: 1145
+    rif: 69
+    fields:
+      APB4DIVRDY: {bits: 31, access: RO}
+      APB4DIV: {bits: "2:0", access: RW}
+
+  RCC_APBDBGDIVR:
+    offset: 0x4C4
+    reset: 0x80000000
+    page: 1146
+    rif: 69
+    fields:
+      APBDBGDIVRDY: {bits: 31, access: RO}
+      APBDBGDIV: {bits: "2:0", access: RW}
+
+  RCC_TIMG1PRER:
+    offset: 0x4C8
+    reset: 0x80000000
+    page: 1147
+    rif: 69
+    fields:
+      TIMG1PRERDY: {bits: 31, access: RO}
+      TIMG1PRE: {bits: 0, access: RW}
+
+  RCC_TIMG2PRER:
+    offset: 0x4CC
+    reset: 0x80000000
+    page: 1147
+    rif: 69
+    fields:
+      TIMG2PRERDY: {bits: 31, access: RO}
+      TIMG2PRE: {bits: 0, access: RW}
+
+  RCC_LSMCUDIVR:
+    offset: 0x4D0
+    reset: 0x80000000
+    page: 1148
+    rif: 69
+    fields:
+      LSMCUDIVRDY: {bits: 31, access: RO}
+      LSMCUDIV: {bits: 0, access: RW}
+
+  RCC_DDRCPCFGR:
+    offset: 0x4D4
+    reset: 0x00000005
+    page: 1149
+    rif: 104
+    fields:
+      DDRCPLPEN: {bits: 2, access: RW}
+      DDRCPEN: {bits: 1, access: RW}
+      DDRCPRST: {bits: 0, access: RW}
+
+  RCC_DDRCAPBCFGR:
+    offset: 0x4D8
+    reset: 0x00000005
+    page: 1150
+    rif: 104
+    fields:
+      DDRCAPBLPEN: {bits: 2, access: RW}
+      DDRCAPBEN: {bits: 1, access: RW}
+      DDRCAPBRST: {bits: 0, access: RW}
+
+  RCC_DDRPHYCAPBCFGR:
+    offset: 0x4DC
+    reset: 0x00000005
+    page: 1151
+    rif: 104
+    fields:
+      DDRPHYCAPBLPEN: {bits: 2, access: RW}
+      DDRPHYCAPBEN: {bits: 1, access: RW}
+      DDRPHYCAPBRST: {bits: 0, access: RW}
+
+  RCC_DDRPHYCCFGR:
+    offset: 0x4E0
+    reset: 0x00000000
+    page: 1152
+    rif: 104
+    fields:
+      DDRPHYCEN: {bits: 1, access: RW}
+
+  RCC_DDRCFGR:
+    offset: 0x4E4
+    reset: 0x00000005
+    page: 1152
+    rif: 104
+    fields:
+      DDRCFGLPEN: {bits: 2, access: RW}
+      DDRCFGEN: {bits: 1, access: RW}
+      DDRCFGRST: {bits: 0, access: RW}
+
+  RCC_DDRITFCFGR:
+    offset: 0x4E8
+    reset: 0x00000001
+    page: 1153
+    rif: 104
+    fields:
+      DDRPHYDLP: {bits: 16, access: RW}
+      DDRSHR: {bits: 8, access: RW}
+      DDRCKMOD: {bits: "5:4", access: RW}
+      DDRRST: {bits: 0, access: RW}
+
+  RCC_SYSRAMCFGR:
+    offset: 0x4F0
+    reset: 0x00000004
+    page: 1154
+    rif: 74
+    fields:
+      SYSRAMLPEN: {bits: 2, access: RW}
+      SYSRAMEN: {bits: 1, access: RW}
+
+  RCC_VDERAMCFGR:
+    offset: 0x4F4
+    reset: 0x00000004
+    page: 1155
+    rif: 75
+    fields:
+      VDERAMLPEN: {bits: 2, access: RW}
+      VDERAMEN: {bits: 1, access: RW}
+
+  RCC_SRAM1CFGR:
+    offset: 0x4F8
+    reset: 0x00000004
+    page: 1155
+    rif: 78
+    fields:
+      SRAM1LPEN: {bits: 2, access: RW}
+      SRAM1EN: {bits: 1, access: RW}
+
+  RCC_SRAM2CFGR:
+    offset: 0x4FC
+    reset: 0x00000004
+    page: 1156
+    rif: 79
+    fields:
+      SRAM2LPEN: {bits: 2, access: RW}
+      SRAM2EN: {bits: 1, access: RW}
+
+  RCC_RETRAMCFGR:
+    offset: 0x500
+    reset: 0x00000006
+    page: 1157
+    rif: 76
+    fields:
+      RETRAMLPEN: {bits: 2, access: RW}
+      RETRAMEN: {bits: 1, access: RW}
+
+  RCC_BKPSRAMCFGR:
+    offset: 0x504
+    reset: 0x00000004
+    page: 1157
+    rif: 77
+    fields:
+      BKPSRAMLPEN: {bits: 2, access: RW}
+      BKPSRAMEN: {bits: 1, access: RW}
+
+  RCC_LPSRAM1CFGR:
+    offset: 0x508
+    reset: 0x00000004
+    page: 1158
+    rif: 80
+    fields:
+      LPSRAM1AMEN: {bits: 3, access: RW}
+      LPSRAM1LPEN: {bits: 2, access: RW}
+      LPSRAM1EN: {bits: 1, access: RW}
+
+  RCC_LPSRAM2CFGR:
+    offset: 0x50C
+    reset: 0x00000004
+    page: 1159
+    rif: 81
+    fields:
+      LPSRAM2AMEN: {bits: 3, access: RW}
+      LPSRAM2LPEN: {bits: 2, access: RW}
+      LPSRAM2EN: {bits: 1, access: RW}
+
+  RCC_LPSRAM3CFGR:
+    offset: 0x510
+    reset: 0x00000004
+    page: 1160
+    rif: 82
+    fields:
+      LPSRAM3AMEN: {bits: 3, access: RW}
+      LPSRAM3LPEN: {bits: 2, access: RW}
+      LPSRAM3EN: {bits: 1, access: RW}
+
+  RCC_OSPI1CFGR:
+    offset: 0x514
+    reset: 0x00000004
+    page: 1161
+    rif: 110
+    fields:
+      OSPI1DLLRST: {bits: 16, access: RW}
+      OTFDEC1RST: {bits: 8, access: RW}
+      OSPI1LPEN: {bits: 2, access: RW}
+      OSPI1EN: {bits: 1, access: RW}
+      OSPI1RST: {bits: 0, access: RW}
+
+  RCC_OSPI2CFGR:
+    offset: 0x518
+    reset: 0x00000004
+    page: 1162
+    rif: 111
+    fields:
+      OSPI2DLLRST: {bits: 16, access: RW}
+      OTFDEC2RST: {bits: 8, access: RW}
+      OSPI2LPEN: {bits: 2, access: RW}
+      OSPI2EN: {bits: 1, access: RW}
+      OSPI2RST: {bits: 0, access: RW}
+
+  RCC_FMCCFGR:
+    offset: 0x51C
+    reset: 0x00000004
+    page: 1163
+    rif: 112
+    fields:
+      FMCLPEN: {bits: 2, access: RW}
+      FMCEN: {bits: 1, access: RW}
+      FMCRST: {bits: 0, access: RW}
+
+  RCC_DBGCFGR:
+    offset: 0x520
+    reset: 0x00000000
+    page: 1163
+    rif: 73
+    fields:
+      DBGRST: {bits: 12, access: RW}
+      TRACEEN: {bits: 9, access: RW}
+      DBGEN: {bits: 8, access: RW}
+
+  RCC_STMCFGR:
+    offset: 0x524
+    reset: 0x00000004
+    page: 1164
+    rif: 73
+    fields:
+      STMLPEN: {bits: 2, access: RW}
+      STMEN: {bits: 1, access: RW}
+
+  RCC_ETRCFGR:
+    offset: 0x528
+    reset: 0x00000004
+    page: 1165
+    rif: 73
+    fields:
+      ETRLPEN: {bits: 2, access: RW}
+      ETREN: {bits: 1, access: RW}
+
+  RCC_GPIOxCFGR:
+    offset: 0x52C
+    reset: 0x00000004
+    page: 1166
+    array: {index: x, first: A, last: K, stride: 0x04}
+    rif: {first: 90, last: 100}
+    fields:
+      GPIOxLPEN: {bits: 2, access: RW}
+      GPIOxEN: {bits: 1, access: RW}
+      GPIOxRST: {bits: 0, access: RW}
+
+  RCC_GPIOZCFGR:
+    offset: 0x558
+    reset: 0x00000004
+    page: 1167
+    rif: 101
+    fields:
+      GPIOZAMEN: {bits: 3, access: RW}
+      GPIOZLPEN: {bits: 2, access: RW}
+      GPIOZEN: {bits: 1, access: RW}
+      GPIOZRST: {bits: 0, access: RW}
+
+  RCC_HPDMA1CFGR:
+    offset: 0x55C
+    reset: 0x00000004
+    page: 1168
+    rif: 83
+    fields:
+      HPDMA1LPEN: {bits: 2, access: RW}
+      HPDMA1EN: {bits: 1, access: RW}
+      HPDMA1RST: {bits: 0, access: RW}
+
+  RCC_HPDMA2CFGR:
+    offset: 0x560
+    reset: 0x00000004
+    page: 1168
+    rif: 84
+    fields:
+      HPDMA2LPEN: {bits: 2, access: RW}
+      HPDMA2EN: {bits: 1, access: RW}
+      HPDMA2RST: {bits: 0, access: RW}
+
+  RCC_HPDMA3CFGR:
+    offset: 0x564
+    reset: 0x00000004
+    page: 1169
+    rif: 85
+    fields:
+      HPDMA3LPEN: {bits: 2, access: RW}
+      HPDMA3EN: {bits: 1, access: RW}
+      HPDMA3RST: {bits: 0, access: RW}
+
+  RCC_LPDMACFGR:
+    offset: 0x568
+    reset: 0x00000004
+    page: 1170
+    rif: 86
+    fields:
+      LPDMAAMEN: {bits: 3, access: RW}
+      LPDMALPEN: {bits: 2, access: RW}
+      LPDMAEN: {bits: 1, access: RW}
+      LPDMARST: {bits: 0, access: RW}
+
+  RCC_HSEMCFGR:
+    offset: 0x56C
+    reset: 0x00000004
+    page: 1171
+    rif: 89
+    fields:
+      HSEMAMEN: {bits: 3, access: RW}
+      HSEMLPEN: {bits: 2, access: RW}
+      HSEMEN: {bits: 1, access: RW}
+      HSEMRST: {bits: 0, access: RW}
+
+  RCC_IPCC1CFGR:
+    offset: 0x570
+    reset: 0x00000004
+    page: 1172
+    rif: 87
+    fields:
+      IPCC1LPEN: {bits: 2, access: RW}
+      IPCC1EN: {bits: 1, access: RW}
+      IPCC1RST: {bits: 0, access: RW}
+
+  RCC_IPCC2CFGR:
+    offset: 0x574
+    reset: 0x00000004
+    page: 1173
+    rif: 88
+    fields:
+      IPCC2AMEN: {bits: 3, access: RW}
+      IPCC2LPEN: {bits: 2, access: RW}
+      IPCC2EN: {bits: 1, access: RW}
+      IPCC2RST: {bits: 0, access: RW}
+
+  RCC_RTCCFGR:
+    offset: 0x578
+    reset: 0x00000004
+    page: 1174
+    rif: 102
+    fields:
+      RTCAMEN: {bits: 3, access: RW}
+      RTCLPEN: {bits: 2, access: RW}
+      RTCEN: {bits: 1, access: RW}
+
+  RCC_SYSCPU1CFGR:
+    offset: 0x580
+    reset: 0x00000004
+    page: 1175
+    rif: 106
+    fields:
+      SYSCPU1LPEN: {bits: 2, access: RW}
+      SYSCPU1EN: {bits: 1, access: RW}
+
+  RCC_BSECCFGR:
+    offset: 0x584
+    reset: 0x00000004
+    page: 1175
+    rif: 103
+    fields:
+      BSECLPEN: {bits: 2, access: RW}
+      BSECEN: {bits: 1, access: RW}
+
+  RCC_PLLxCFGR1:
+    offset: 0x590
+    reset: 0x00000001
+    page: 1176
+    array: {index: x, first: 2, last: 3, stride: 0x28}
+    rif: {PLL2: 104, PLL3: 105}
+    fields:
+      CKREFST: {bits: 28, access: RC_W}
+      PLLRDY: {bits: 24, access: RO}
+      PLLEN: {bits: 8, access: RW}
+      SSMODRST: {bits: 0, access: RW}
+
+  RCC_PLLxCFGR2:
+    offset: 0x594
+    reset: 0x00000000
+    page: 1177
+    array: {index: x, first: 2, last: 3, stride: 0x28}
+    rif: {PLL2: 104, PLL3: 105}
+    fields:
+      FBDIV: {bits: "27:16", access: RW}
+      FREFDIV: {bits: "5:0", access: RW}
+
+  RCC_PLLxCFGR3:
+    offset: 0x598
+    reset: 0x04000000
+    page: 1178
+    array: {index: x, first: 2, last: 3, stride: 0x28}
+    rif: {PLL2: 104, PLL3: 105}
+    fields:
+      SSCGDIS: {bits: 26, access: RW}
+      DACEN: {bits: 25, access: RW}
+      DOWNSPREAD: {bits: 24, access: RW}
+      FRACIN: {bits: "23:0", access: RW}
+
+  RCC_PLLxCFGR4:
+    offset: 0x59C
+    reset: {PLL2: 0x00000000, PLL3: 0x00000600}
+    page: 1179
+    array: {index: x, first: 2, last: 3, stride: 0x28}
+    rif: {PLL2: 104, PLL3: 105}
+    fields:
+      BYPASS: {bits: 10, access: RW}
+      FOUTPOSTDIVEN: {bits: 9, access: RW}
+      DSMEN: {bits: 8, access: RW}
+
+  RCC_PLLxCFGR5:
+    offset: 0x5A0
+    reset: 0x00000000
+    page: 1179
+    array: {index: x, first: 2, last: 3, stride: 0x28}
+    rif: {PLL2: 104, PLL3: 105}
+    fields:
+      SPREAD: {bits: "20:16", access: RW}
+      DIVVAL: {bits: "3:0", access: RW}
+
+  RCC_PLLxCFGR6:
+    offset: 0x5A8
+    reset: 0x00000000
+    page: 1180
+    array: {index: x, first: 2, last: 3, stride: 0x28}
+    rif: {PLL2: 104, PLL3: 105}
+    fields:
+      POSTDIV1: {bits: "2:0", access: RW}
+
+  RCC_PLLxCFGR7:
+    offset: 0x5AC
+    reset: 0x00000000
+    page: 1180
+    array: {index: x, first: 2, last: 3, stride: 0x28}
+    rif: {PLL2: 104, PLL3: 105}
+    fields:
+      POSTDIV2: {bits: "2:0", access: RW}
+
+  RCC_HSIFMONCR:
+    offset: 0x5E0
+    reset: 0x001F07A1
+    page: 1181
+    rif: 113
+    fields:
+      HSIMONF: {bits: 31, access: RC_W1}
+      HSIMONIE: {bits: 30, access: RW}
+      HSIDEV: {bits: "21:16", access: RW}
+      HSIMONEN: {bits: 15, access: RW}
+      HSIREF: {bits: "10:0", access: RW}
+
+  RCC_HSIFVALR:
+    offset: 0x5E4
+    reset: 0x00000000
+    page: 1182
+    fields:
+      HSIVAL: {bits: "10:0", access: RO}
+
+  RCC_TIM1CFGR:
+    offset: 0x700
+    reset: 0x00000004
+    page: 1182
+    fields:
+      TIM1LPEN: {bits: 2, access: RW}
+      TIM1EN: {bits: 1, access: RW}
+      TIM1RST: {bits: 0, access: RW}
+
+  RCC_TIM2CFGR:
+    offset: 0x704
+    reset: 0x00000004
+    page: 1183
+    fields:
+      TIM2LPEN: {bits: 2, access: RW}
+      TIM2EN: {bits: 1, access: RW}
+      TIM2RST: {bits: 0, access: RW}
+
+  RCC_TIM3CFGR:
+    offset: 0x708
+    reset: 0x00000004
+    page: 1184
+    fields:
+      TIM3LPEN: {bits: 2, access: RW}
+      TIM3EN: {bits: 1, access: RW}
+      TIM3RST: {bits: 0, access: RW}
+
+  RCC_TIM4CFGR:
+    offset: 0x70C
+    reset: 0x00000004
+    page: 1184
+    fields:
+      TIM4LPEN: {bits: 2, access: RW}
+      TIM4EN: {bits: 1, access: RW}
+      TIM4RST: {bits: 0, access: RW}
+
+  RCC_TIM5CFGR:
+    offset: 0x710
+    reset: 0x00000004
+    page: 1185
+    fields:
+      TIM5LPEN: {bits: 2, access: RW}
+      TIM5EN: {bits: 1, access: RW}
+      TIM5RST: {bits: 0, access: RW}
+
+  RCC_TIM6CFGR:
+    offset: 0x714
+    reset: 0x00000004
+    page: 1186
+    fields:
+      TIM6LPEN: {bits: 2, access: RW}
+      TIM6EN: {bits: 1, access: RW}
+      TIM6RST: {bits: 0, access: RW}
+
+  RCC_TIM7CFGR:
+    offset: 0x718
+    reset: 0x00000004
+    page: 1186
+    fields:
+      TIM7LPEN: {bits: 2, access: RW}
+      TIM7EN: {bits: 1, access: RW}
+      TIM7RST: {bits: 0, access: RW}
+
+  RCC_TIM8CFGR:
+    offset: 0x71C
+    reset: 0x00000004
+    page: 1187
+    fields:
+      TIM8LPEN: {bits: 2, access: RW}
+      TIM8EN: {bits: 1, access: RW}
+      TIM8RST: {bits: 0, access: RW}
+
+  RCC_TIM10CFGR:
+    offset: 0x720
+    reset: 0x00000004
+    page: 1188
+    fields:
+      TIM10LPEN: {bits: 2, access: RW}
+      TIM10EN: {bits: 1, access: RW}
+      TIM10RST: {bits: 0, access: RW}
+
+  RCC_TIM11CFGR:
+    offset: 0x724
+    reset: 0x00000004
+    page: 1188
+    fields:
+      TIM11LPEN: {bits: 2, access: RW}
+      TIM11EN: {bits: 1, access: RW}
+      TIM11RST: {bits: 0, access: RW}
+
+  RCC_TIM12CFGR:
+    offset: 0x728
+    reset: 0x00000004
+    page: 1189
+    fields:
+      TIM12LPEN: {bits: 2, access: RW}
+      TIM12EN: {bits: 1, access: RW}
+      TIM12RST: {bits: 0, access: RW}
+
+  RCC_TIM13CFGR:
+    offset: 0x72C
+    reset: 0x00000004
+    page: 1190
+    fields:
+      TIM13LPEN: {bits: 2, access: RW}
+      TIM13EN: {bits: 1, access: RW}
+      TIM13RST: {bits: 0, access: RW}
+
+  RCC_TIM14CFGR:
+    offset: 0x730
+    reset: 0x00000004
+    page: 1190
+    fields:
+      TIM14LPEN: {bits: 2, access: RW}
+      TIM14EN: {bits: 1, access: RW}
+      TIM14RST: {bits: 0, access: RW}
+
+  RCC_TIM15CFGR:
+    offset: 0x734
+    reset: 0x00000004
+    page: 1191
+    fields:
+      TIM15LPEN: {bits: 2, access: RW}
+      TIM15EN: {bits: 1, access: RW}
+      TIM15RST: {bits: 0, access: RW}
+
+  RCC_TIM16CFGR:
+    offset: 0x738
+    reset: 0x00000004
+    page: 1192
+    fields:
+      TIM16LPEN: {bits: 2, access: RW}
+      TIM16EN: {bits: 1, access: RW}
+      TIM16RST: {bits: 0, access: RW}
+
+  RCC_TIM17CFGR:
+    offset: 0x73C
+    reset: 0x00000004
+    page: 1192
+    fields:
+      TIM17LPEN: {bits: 2, access: RW}
+      TIM17EN: {bits: 1, access: RW}
+      TIM17RST: {bits: 0, access: RW}
+
+  RCC_TIM20CFGR:
+    offset: 0x740
+    reset: 0x00000004
+    page: 1193
+    fields:
+      TIM20LPEN: {bits: 2, access: RW}
+      TIM20EN: {bits: 1, access: RW}
+      TIM20RST: {bits: 0, access: RW}
+
+  RCC_LPTIM1CFGR:
+    offset: 0x744
+    reset: 0x00000004
+    page: 1194
+    fields:
+      LPTIM1LPEN: {bits: 2, access: RW}
+      LPTIM1EN: {bits: 1, access: RW}
+      LPTIM1RST: {bits: 0, access: RW}
+
+  RCC_LPTIM2CFGR:
+    offset: 0x748
+    reset: 0x00000004
+    page: 1194
+    fields:
+      LPTIM2LPEN: {bits: 2, access: RW}
+      LPTIM2EN: {bits: 1, access: RW}
+      LPTIM2RST: {bits: 0, access: RW}
+
+  RCC_LPTIM3CFGR:
+    offset: 0x74C
+    reset: 0x00000004
+    page: 1195
+    fields:
+      LPTIM3AMEN: {bits: 3, access: RW}
+      LPTIM3LPEN: {bits: 2, access: RW}
+      LPTIM3EN: {bits: 1, access: RW}
+      LPTIM3RST: {bits: 0, access: RW}
+
+  RCC_LPTIM4CFGR:
+    offset: 0x750
+    reset: 0x00000004
+    page: 1196
+    fields:
+      LPTIM4AMEN: {bits: 3, access: RW}
+      LPTIM4LPEN: {bits: 2, access: RW}
+      LPTIM4EN: {bits: 1, access: RW}
+      LPTIM4RST: {bits: 0, access: RW}
+
+  RCC_LPTIM5CFGR:
+    offset: 0x754
+    reset: 0x00000004
+    page: 1197
+    fields:
+      LPTIM5AMEN: {bits: 3, access: RW}
+      LPTIM5LPEN: {bits: 2, access: RW}
+      LPTIM5EN: {bits: 1, access: RW}
+      LPTIM5RST: {bits: 0, access: RW}
+
+  RCC_SPI1CFGR:
+    offset: 0x758
+    reset: 0x00000004
+    page: 1198
+    fields:
+      SPI1LPEN: {bits: 2, access: RW}
+      SPI1EN: {bits: 1, access: RW}
+      SPI1RST: {bits: 0, access: RW}
+
+  RCC_SPI2CFGR:
+    offset: 0x75C
+    reset: 0x00000004
+    page: 1198
+    fields:
+      SPI2LPEN: {bits: 2, access: RW}
+      SPI2EN: {bits: 1, access: RW}
+      SPI2RST: {bits: 0, access: RW}
+
+  RCC_SPI3CFGR:
+    offset: 0x760
+    reset: 0x00000004
+    page: 1199
+    fields:
+      SPI3LPEN: {bits: 2, access: RW}
+      SPI3EN: {bits: 1, access: RW}
+      SPI3RST: {bits: 0, access: RW}
+
+  RCC_SPI4CFGR:
+    offset: 0x764
+    reset: 0x00000004
+    page: 1200
+    fields:
+      SPI4LPEN: {bits: 2, access: RW}
+      SPI4EN: {bits: 1, access: RW}
+      SPI4RST: {bits: 0, access: RW}
+
+  RCC_SPI5CFGR:
+    offset: 0x768
+    reset: 0x00000004
+    page: 1200
+    fields:
+      SPI5LPEN: {bits: 2, access: RW}
+      SPI5EN: {bits: 1, access: RW}
+      SPI5RST: {bits: 0, access: RW}
+
+  RCC_SPI6CFGR:
+    offset: 0x76C
+    reset: 0x00000004
+    page: 1201
+    fields:
+      SPI6LPEN: {bits: 2, access: RW}
+      SPI6EN: {bits: 1, access: RW}
+      SPI6RST: {bits: 0, access: RW}
+
+  RCC_SPI7CFGR:
+    offset: 0x770
+    reset: 0x00000004
+    page: 1202
+    fields:
+      SPI7LPEN: {bits: 2, access: RW}
+      SPI7EN: {bits: 1, access: RW}
+      SPI7RST: {bits: 0, access: RW}
+
+  RCC_SPI8CFGR:
+    offset: 0x774
+    reset: 0x00000004
+    page: 1203
+    fields:
+      SPI8AMEN: {bits: 3, access: RW}
+      SPI8LPEN: {bits: 2, access: RW}
+      SPI8EN: {bits: 1, access: RW}
+      SPI8RST: {bits: 0, access: RW}
+
+  RCC_SPDIFRXCFGR:
+    offset: 0x778
+    reset: 0x00000004
+    page: 1204
+    fields:
+      SPDIFRXLPEN: {bits: 2, access: RW}
+      SPDIFRXEN: {bits: 1, access: RW}
+      SPDIFRXRST: {bits: 0, access: RW}
+
+  RCC_USART1CFGR:
+    offset: 0x77C
+    reset: 0x00000004
+    page: 1204
+    fields:
+      USART1LPEN: {bits: 2, access: RW}
+      USART1EN: {bits: 1, access: RW}
+      USART1RST: {bits: 0, access: RW}
+
+  RCC_USART2CFGR:
+    offset: 0x780
+    reset: 0x00000004
+    page: 1205
+    fields:
+      USART2LPEN: {bits: 2, access: RW}
+      USART2EN: {bits: 1, access: RW}
+      USART2RST: {bits: 0, access: RW}
+
+  RCC_USART3CFGR:
+    offset: 0x784
+    reset: 0x00000004
+    page: 1206
+    fields:
+      USART3LPEN: {bits: 2, access: RW}
+      USART3EN: {bits: 1, access: RW}
+      USART3RST: {bits: 0, access: RW}
+
+  RCC_UART4CFGR:
+    offset: 0x788
+    reset: 0x00000004
+    page: 1206
+    fields:
+      UART4LPEN: {bits: 2, access: RW}
+      UART4EN: {bits: 1, access: RW}
+      UART4RST: {bits: 0, access: RW}
+
+  RCC_UART5CFGR:
+    offset: 0x78C
+    reset: 0x00000004
+    page: 1207
+    fields:
+      UART5LPEN: {bits: 2, access: RW}
+      UART5EN: {bits: 1, access: RW}
+      UART5RST: {bits: 0, access: RW}
+
+  RCC_USART6CFGR:
+    offset: 0x790
+    reset: 0x00000004
+    page: 1208
+    fields:
+      USART6LPEN: {bits: 2, access: RW}
+      USART6EN: {bits: 1, access: RW}
+      USART6RST: {bits: 0, access: RW}
+
+  RCC_UART7CFGR:
+    offset: 0x794
+    reset: 0x00000004
+    page: 1208
+    fields:
+      UART7LPEN: {bits: 2, access: RW}
+      UART7EN: {bits: 1, access: RW}
+      UART7RST: {bits: 0, access: RW}
+
+  RCC_UART8CFGR:
+    offset: 0x798
+    reset: 0x00000004
+    page: 1209
+    fields:
+      UART8LPEN: {bits: 2, access: RW}
+      UART8EN: {bits: 1, access: RW}
+      UART8RST: {bits: 0, access: RW}
+
+  RCC_UART9CFGR:
+    offset: 0x79C
+    reset: 0x00000004
+    page: 1210
+    fields:
+      UART9LPEN: {bits: 2, access: RW}
+      UART9EN: {bits: 1, access: RW}
+      UART9RST: {bits: 0, access: RW}
+
+  RCC_LPUART1CFGR:
+    offset: 0x7A0
+    reset: 0x00000004
+    page: 1210
+    fields:
+      LPUART1AMEN: {bits: 3, access: RW}
+      LPUART1LPEN: {bits: 2, access: RW}
+      LPUART1EN: {bits: 1, access: RW}
+      LPUART1RST: {bits: 0, access: RW}
+
+  RCC_I2C1CFGR:
+    offset: 0x7A4
+    reset: 0x00000004
+    page: 1211
+    fields:
+      I2C1LPEN: {bits: 2, access: RW}
+      I2C1EN: {bits: 1, access: RW}
+      I2C1RST: {bits: 0, access: RW}
+
+  RCC_I2C2CFGR:
+    offset: 0x7A8
+    reset: 0x00000004
+    page: 1212
+    fields:
+      I2C2LPEN: {bits: 2, access: RW}
+      I2C2EN: {bits: 1, access: RW}
+      I2C2RST: {bits: 0, access: RW}
+
+  RCC_I2C3CFGR:
+    offset: 0x7AC
+    reset: 0x00000004
+    page: 1213
+    fields:
+      I2C3LPEN: {bits: 2, access: RW}
+      I2C3EN: {bits: 1, access: RW}
+      I2C3RST: {bits: 0, access: RW}
+
+  RCC_I2C4CFGR:
+    offset: 0x7B0
+    reset: 0x00000004
+    page: 1213
+    fields:
+      I2C4LPEN: {bits: 2, access: RW}
+      I2C4EN: {bits: 1, access: RW}
+      I2C4RST: {bits: 0, access: RW}
+
+  RCC_I2C5CFGR:
+    offset: 0x7B4
+    reset: 0x00000004
+    page: 1214
+    fields:
+      I2C5LPEN: {bits: 2, access: RW}
+      I2C5EN: {bits: 1, access: RW}
+      I2C5RST: {bits: 0, access: RW}
+
+  RCC_I2C6CFGR:
+    offset: 0x7B8
+    reset: 0x00000004
+    page: 1215
+    fields:
+      I2C6LPEN: {bits: 2, access: RW}
+      I2C6EN: {bits: 1, access: RW}
+      I2C6RST: {bits: 0, access: RW}
+
+  RCC_I2C7CFGR:
+    offset: 0x7BC
+    reset: 0x00000004
+    page: 1215
+    fields:
+      I2C7LPEN: {bits: 2, access: RW}
+      I2C7EN: {bits: 1, access: RW}
+      I2C7RST: {bits: 0, access: RW}
+
+  RCC_I2C8CFGR:
+    offset: 0x7C0
+    reset: 0x00000004
+    page: 1216
+    fields:
+      I2C8AMEN: {bits: 3, access: RW}
+      I2C8LPEN: {bits: 2, access: RW}
+      I2C8EN: {bits: 1, access: RW}
+      I2C8RST: {bits: 0, access: RW}
+
+  RCC_SAI1CFGR:
+    offset: 0x7C4
+    reset: 0x00000004
+    page: 1217
+    fields:
+      SAI1LPEN: {bits: 2, access: RW}
+      SAI1EN: {bits: 1, access: RW}
+      SAI1RST: {bits: 0, access: RW}
+
+  RCC_SAI2CFGR:
+    offset: 0x7C8
+    reset: 0x00000004
+    page: 1218
+    fields:
+      SAI2LPEN: {bits: 2, access: RW}
+      SAI2EN: {bits: 1, access: RW}
+      SAI2RST: {bits: 0, access: RW}
+
+  RCC_SAI3CFGR:
+    offset: 0x7CC
+    reset: 0x00000004
+    page: 1218
+    fields:
+      SAI3LPEN: {bits: 2, access: RW}
+      SAI3EN: {bits: 1, access: RW}
+      SAI3RST: {bits: 0, access: RW}
+
+  RCC_SAI4CFGR:
+    offset: 0x7D0
+    reset: 0x00000004
+    page: 1219
+    fields:
+      SAI4LPEN: {bits: 2, access: RW}
+      SAI4EN: {bits: 1, access: RW}
+      SAI4RST: {bits: 0, access: RW}
+
+  RCC_MDF1CFGR:
+    offset: 0x7D8
+    reset: 0x00000004
+    page: 1220
+    fields:
+      MDF1LPEN: {bits: 2, access: RW}
+      MDF1EN: {bits: 1, access: RW}
+      MDF1RST: {bits: 0, access: RW}
+
+  RCC_ADF1CFGR:
+    offset: 0x7DC
+    reset: 0x00000004
+    page: 1220
+    fields:
+      ADF1AMEN: {bits: 3, access: RW}
+      ADF1LPEN: {bits: 2, access: RW}
+      ADF1EN: {bits: 1, access: RW}
+      ADF1RST: {bits: 0, access: RW}
+
+  RCC_FDCANCFGR:
+    offset: 0x7E0
+    reset: 0x00000004
+    page: 1221
+    fields:
+      FDCANLPEN: {bits: 2, access: RW}
+      FDCANEN: {bits: 1, access: RW}
+      FDCANRST: {bits: 0, access: RW}
+
+  RCC_HDPCFGR:
+    offset: 0x7E4
+    reset: 0x00000000
+    page: 1222
+    fields:
+      HDPEN: {bits: 1, access: RW}
+      HDPRST: {bits: 0, access: RW}
+
+  RCC_ADC12CFGR:
+    offset: 0x7E8
+    reset: 0x00000004
+    page: 1223
+    fields:
+      ADC12KERSEL: {bits: 12, access: RW}
+      ADC12LPEN: {bits: 2, access: RW}
+      ADC12EN: {bits: 1, access: RW}
+      ADC12RST: {bits: 0, access: RW}
+
+  RCC_ADC3CFGR:
+    offset: 0x7EC
+    reset: 0x00000004
+    page: 1224
+    fields:
+      ADC3KERSEL: {bits: "13:12", access: RW}
+      ADC3LPEN: {bits: 2, access: RW}
+      ADC3EN: {bits: 1, access: RW}
+      ADC3RST: {bits: 0, access: RW}
+
+  RCC_ETH1CFGR:
+    offset: 0x7F0
+    reset: 0x00000A44
+    page: 1225
+    fields:
+      ETH1RXLPEN: {bits: 11, access: RW}
+      ETH1RXEN: {bits: 10, access: RW}
+      ETH1TXLPEN: {bits: 9, access: RW}
+      ETH1TXEN: {bits: 8, access: RW}
+      ETH1LPEN: {bits: 6, access: RW}
+      ETH1EN: {bits: 5, access: RW}
+      ETH1STPEN: {bits: 4, access: RW}
+      ETH1MACLPEN: {bits: 2, access: RW}
+      ETH1MACEN: {bits: 1, access: RW}
+      ETH1RST: {bits: 0, access: RW}
+
+  RCC_ETH2CFGR:
+    offset: 0x7F4
+    reset: 0x00000A44
+    page: 1226
+    fields:
+      ETH2RXLPEN: {bits: 11, access: RW}
+      ETH2RXEN: {bits: 10, access: RW}
+      ETH2TXLPEN: {bits: 9, access: RW}
+      ETH2TXEN: {bits: 8, access: RW}
+      ETH2LPEN: {bits: 6, access: RW}
+      ETH2EN: {bits: 5, access: RW}
+      ETH2STPEN: {bits: 4, access: RW}
+      ETH2MACLPEN: {bits: 2, access: RW}
+      ETH2MACEN: {bits: 1, access: RW}
+      ETH2RST: {bits: 0, access: RW}
+
+  RCC_USBHCFGR:
+    offset: 0x7FC
+    reset: 0x00000004
+    page: 1228
+    fields:
+      USBHSTPEN: {bits: 4, access: RW}
+      USBHLPEN: {bits: 2, access: RW}
+      USBHEN: {bits: 1, access: RW}
+      USBHRST: {bits: 0, access: RW}
+
+  RCC_USB2PHY1CFGR:
+    offset: 0x800
+    reset: 0x00000004
+    page: 1229
+    fields:
+      USB2PHY1CKREFSEL: {bits: 15, access: RW}
+      USB2PHY1STPEN: {bits: 4, access: RW}
+      USB2PHY1LPEN: {bits: 2, access: RW}
+      USB2PHY1EN: {bits: 1, access: RW}
+      USB2PHY1RST: {bits: 0, access: RW}
+
+  RCC_USB2PHY2CFGR:
+    offset: 0x804
+    reset: 0x00000004
+    page: 1230
+    fields:
+      USB2PHY2CKREFSEL: {bits: 15, access: RW}
+      USB2PHY2STPEN: {bits: 4, access: RW}
+      USB2PHY2LPEN: {bits: 2, access: RW}
+      USB2PHY2EN: {bits: 1, access: RW}
+      USB2PHY2RST: {bits: 0, access: RW}
+
+  RCC_USB3DRCFGR:
+    offset: 0x808
+    reset: 0x00000004
+    page: 1231
+    fields:
+      USB3DRSTPEN: {bits: 4, access: RW}
+      USB3DRLPEN: {bits: 2, access: RW}
+      USB3DREN: {bits: 1, access: RW}
+      USB3DRRST: {bits: 0, access: RW}
+
+  RCC_USB3PCIEPHYCFGR:
+    offset: 0x80C
+    reset: 0x00000004
+    page: 1232
+    fields:
+      USB3PCIEPHYCKREFSEL: {bits: 15, access: RW}
+      USB3PCIEPHYSTPEN: {bits: 4, access: RW}
+      USB3PCIEPHYLPEN: {bits: 2, access: RW}
+      USB3PCIEPHYEN: {bits: 1, access: RW}
+      USB3PCIEPHYRST: {bits: 0, access: RW}
+
+  RCC_PCIECFGR:
+    offset: 0x810
+    reset: 0x00000004
+    page: 1233
+    fields:
+      PCIESTPEN: {bits: 4, access: RW}
+      PCIELPEN: {bits: 2, access: RW}
+      PCIEEN: {bits: 1, access: RW}
+      PCIERST: {bits: 0, access: RW}
+
+  RCC_UCPDCFGR:
+    offset: 0x814
+    reset: 0x00000004
+    page: 1234
+    fields:
+      UCPDLPEN: {bits: 2, access: RW}
+      UCPDEN: {bits: 1, access: RW}
+      UCPDRST: {bits: 0, access: RW}
+
+  RCC_ETHSWCFGR:
+    offset: 0x818
+    reset: 0x00400044
+    page: 1234
+    fields:
+      ETHSWREFLPEN: {bits: 22, access: RW}
+      ETHSWREFEN: {bits: 21, access: RW}
+      ETHSWLPEN: {bits: 6, access: RW}
+      ETHSWEN: {bits: 5, access: RW}
+      ETHSWMACLPEN: {bits: 2, access: RW}
+      ETHSWMACEN: {bits: 1, access: RW}
+      ETHSWRST: {bits: 0, access: RW}
+
+  RCC_ETHSWACMCFGR:
+    offset: 0x81C
+    reset: 0x00000004
+    page: 1236
+    fields:
+      ETHSWACMLPEN: {bits: 2, access: RW}
+      ETHSWACMEN: {bits: 1, access: RW}
+
+  RCC_ETHSWACMMSGCFGR:
+    offset: 0x820
+    reset: 0x00000004
+    page: 1236
+    fields:
+      ETHSWACMMSGLPEN: {bits: 2, access: RW}
+      ETHSWACMMSGEN: {bits: 1, access: RW}
+
+  RCC_STGENCFGR:
+    offset: 0x824
+    reset: 0x00000004
+    page: 1237
+    fields:
+      STGENSTPEN: {bits: 4, access: RW}
+      STGENLPEN: {bits: 2, access: RW}
+      STGENEN: {bits: 1, access: RW}
+
+  RCC_SDMMC1CFGR:
+    offset: 0x830
+    reset: 0x00000004
+    page: 1238
+    fields:
+      SDMMC1DLLRST: {bits: 16, access: RW}
+      SDMMC1LPEN: {bits: 2, access: RW}
+      SDMMC1EN: {bits: 1, access: RW}
+      SDMMC1RST: {bits: 0, access: RW}
+
+  RCC_SDMMC2CFGR:
+    offset: 0x834
+    reset: 0x00000004
+    page: 1239
+    fields:
+      SDMMC2DLLRST: {bits: 16, access: RW}
+      SDMMC2LPEN: {bits: 2, access: RW}
+      SDMMC2EN: {bits: 1, access: RW}
+      SDMMC2RST: {bits: 0, access: RW}
+
+  RCC_SDMMC3CFGR:
+    offset: 0x838
+    reset: 0x00000004
+    page: 1240
+    fields:
+      SDMMC3DLLRST: {bits: 16, access: RW}
+      SDMMC3LPEN: {bits: 2, access: RW}
+      SDMMC3EN: {bits: 1, access: RW}
+      SDMMC3RST: {bits: 0, access: RW}
+
+  RCC_GPUCFGR:
+    offset: 0x83C
+    reset: 0x00000004
+    page: 1241
+    fields:
+      GPULPEN: {bits: 2, access: RW}
+      GPUEN: {bits: 1, access: RW}
+      GPURST: {bits: 0, access: RS}
+
+  RCC_LTDCCFGR:
+    offset: 0x840
+    reset: 0x00000004
+    page: 1241
+    fields:
+      LTDCLPEN: {bits: 2, access: RW}
+      LTDCEN: {bits: 1, access: RW}
+      LTDCRST: {bits: 0, access: RW}
+
+  RCC_DSICFGR:
+    offset: 0x844
+    reset: 0x00000004
+    page: 1242
+    fields:
+      DSIPHYCKREFSEL: {bits: 15, access: RW}
+      DSIBLSEL: {bits: 12, access: RW}
+      DSILPEN: {bits: 2, access: RW}
+      DSIEN: {bits: 1, access: RW}
+      DSIRST: {bits: 0, access: RW}
+
+  RCC_LVDSCFGR:
+    offset: 0x850
+    reset: 0x00000004
+    page: 1243
+    fields:
+      LVDSPHYCKREFSEL: {bits: 15, access: RW}
+      LVDSLPEN: {bits: 2, access: RW}
+      LVDSEN: {bits: 1, access: RW}
+      LVDSRST: {bits: 0, access: RW}
+
+  RCC_CSICFGR:
+    offset: 0x858
+    reset: 0x00000004
+    page: 1244
+    fields:
+      CSILPEN: {bits: 2, access: RW}
+      CSIEN: {bits: 1, access: RW}
+      CSIRST: {bits: 0, access: RW}
+
+  RCC_DCMIPPCFGR:
+    offset: 0x85C
+    reset: 0x00000004
+    page: 1245
+    fields:
+      DCMIPPLPEN: {bits: 2, access: RW}
+      DCMIPPEN: {bits: 1, access: RW}
+      DCMIPPRST: {bits: 0, access: RW}
+
+  RCC_CCICFGR:
+    offset: 0x860
+    reset: 0x00000004
+    page: 1245
+    fields:
+      CCILPEN: {bits: 2, access: RW}
+      CCIEN: {bits: 1, access: RW}
+      CCIRST: {bits: 0, access: RW}
+
+  RCC_VDECCFGR:
+    offset: 0x864
+    reset: 0x00000004
+    page: 1246
+    fields:
+      VDECLPEN: {bits: 2, access: RW}
+      VDECEN: {bits: 1, access: RW}
+      VDECRST: {bits: 0, access: RW}
+
+  RCC_VENCCFGR:
+    offset: 0x868
+    reset: 0x00000004
+    page: 1247
+    fields:
+      VENCLPEN: {bits: 2, access: RW}
+      VENCEN: {bits: 1, access: RW}
+      VENCRST: {bits: 0, access: RW}
+
+  RCC_RNGCFGR:
+    offset: 0x870
+    reset: 0x00000004
+    page: 1247
+    fields:
+      RNGLPEN: {bits: 2, access: RW}
+      RNGEN: {bits: 1, access: RW}
+      RNGRST: {bits: 0, access: RW}
+
+  RCC_PKACFGR:
+    offset: 0x874
+    reset: 0x00000004
+    page: 1248
+    fields:
+      PKALPEN: {bits: 2, access: RW}
+      PKAEN: {bits: 1, access: RW}
+      PKARST: {bits: 0, access: RW}
+
+  RCC_SAESCFGR:
+    offset: 0x878
+    reset: 0x00000004
+    page: 1249
+    fields:
+      SAESLPEN: {bits: 2, access: RW}
+      SAESEN: {bits: 1, access: RW}
+      SAESRST: {bits: 0, access: RW}
+
+  RCC_HASHCFGR:
+    offset: 0x87C
+    reset: 0x00000004
+    page: 1249
+    fields:
+      HASHLPEN: {bits: 2, access: RW}
+      HASHEN: {bits: 1, access: RW}
+      HASHRST: {bits: 0, access: RW}
+
+  RCC_CRYP1CFGR:
+    offset: 0x880
+    reset: 0x00000004
+    page: 1250
+    fields:
+      CRYP1LPEN: {bits: 2, access: RW}
+      CRYP1EN: {bits: 1, access: RW}
+      CRYP1RST: {bits: 0, access: RW}
+
+  RCC_CRYP2CFGR:
+    offset: 0x884
+    reset: 0x00000004
+    page: 1251
+    fields:
+      CRYP2LPEN: {bits: 2, access: RW}
+      CRYP2EN: {bits: 1, access: RW}
+      CRYP2RST: {bits: 0, access: RW}
+
+  RCC_IWDG1CFGR:
+    offset: 0x888
+    reset: 0x00000004
+    page: 1251
+    fields:
+      IWDG1LPEN: {bits: 2, access: RW}
+      IWDG1EN: {bits: 1, access: RW}
+
+  RCC_IWDG2CFGR:
+    offset: 0x88C
+    reset: 0x00000004
+    page: 1252
+    fields:
+      IWDG2LPEN: {bits: 2, access: RW}
+      IWDG2EN: {bits: 1, access: RW}
+
+  RCC_IWDG3CFGR:
+    offset: 0x890
+    reset: 0x00000004
+    page: 1253
+    fields:
+      IWDG3LPEN: {bits: 2, access: RW}
+      IWDG3EN: {bits: 1, access: RW}
+
+  RCC_IWDG4CFGR:
+    offset: 0x894
+    reset: 0x00000004
+    page: 1253
+    fields:
+      IWDG4LPEN: {bits: 2, access: RW}
+      IWDG4EN: {bits: 1, access: RW}
+
+  RCC_IWDG5CFGR:
+    offset: 0x898
+    reset: 0x00000004
+    page: 1254
+    fields:
+      IWDG5AMEN: {bits: 3, access: RW}
+      IWDG5LPEN: {bits: 2, access: RW}
+      IWDG5EN: {bits: 1, access: RW}
+
+  RCC_WWDG1CFGR:
+    offset: 0x89C
+    reset: 0x00000004
+    page: 1255
+    fields:
+      WWDG1LPEN: {bits: 2, access: RW}
+      WWDG1EN: {bits: 1, access: RW}
+      WWDG1RST: {bits: 0, access: RW}
+
+  RCC_WWDG2CFGR:
+    offset: 0x8A0
+    reset: 0x00000004
+    page: 1256
+    fields:
+      WWDG2AMEN: {bits: 3, access: RW}
+      WWDG2LPEN: {bits: 2, access: RW}
+      WWDG2EN: {bits: 1, access: RW}
+      WWDG2RST: {bits: 0, access: RW}
+
+  RCC_VREFBUFCFGR:
+    offset: 0x8A8
+    reset: 0x00000004
+    page: 1257
+    fields:
+      VREFBUFLPEN: {bits: 2, access: RW}
+      VREFBUFEN: {bits: 1, access: RW}
+      VREFBUFRST: {bits: 0, access: RW}
+
+  RCC_DTSCFGR:
+    offset: 0x8AC
+    reset: 0x00000004
+    page: 1257
+    fields:
+      DTSKERSEL: {bits: "13:12", access: RW}
+      DTSLPEN: {bits: 2, access: RW}
+      DTSEN: {bits: 1, access: RW}
+      DTSRST: {bits: 0, access: RW}
+
+  RCC_CRCCFGR:
+    offset: 0x8B4
+    reset: 0x00000004
+    page: 1258
+    fields:
+      CRCLPEN: {bits: 2, access: RW}
+      CRCEN: {bits: 1, access: RW}
+      CRCRST: {bits: 0, access: RW}
+
+  RCC_SERCCFGR:
+    offset: 0x8B8
+    reset: 0x00000004
+    page: 1259
+    fields:
+      SERCLPEN: {bits: 2, access: RW}
+      SERCEN: {bits: 1, access: RW}
+      SERCRST: {bits: 0, access: RW}
+
+  RCC_OSPIIOMCFGR:
+    offset: 0x8BC
+    reset: 0x00000004
+    page: 1260
+    fields:
+      OSPIIOMLPEN: {bits: 2, access: RW}
+      OSPIIOMEN: {bits: 1, access: RW}
+      OSPIIOMRST: {bits: 0, access: RW}
+
+  RCC_GICV2MCFGR:
+    offset: 0x8C0
+    reset: 0x00000004
+    page: 1260
+    fields:
+      GICV2MLPEN: {bits: 2, access: RW}
+      GICV2MEN: {bits: 1, access: RW}
+
+  RCC_I3C1CFGR:
+    offset: 0x8C8
+    reset: 0x00000004
+    page: 1261
+    fields:
+      I3C1LPEN: {bits: 2, access: RW}
+      I3C1EN: {bits: 1, access: RW}
+      I3C1RST: {bits: 0, access: RW}
+
+  RCC_I3C2CFGR:
+    offset: 0x8CC
+    reset: 0x00000004
+    page: 1262
+    fields:
+      I3C2LPEN: {bits: 2, access: RW}
+      I3C2EN: {bits: 1, access: RW}
+      I3C2RST: {bits: 0, access: RW}
+
+  RCC_I3C3CFGR:
+    offset: 0x8D0
+    reset: 0x00000004
+    page: 1262
+    fields:
+      I3C3LPEN: {bits: 2, access: RW}
+      I3C3EN: {bits: 1, access: RW}
+      I3C3RST: {bits: 0, access: RW}
+
+  RCC_I3C4CFGR:
+    offset: 0x8D4
+    reset: 0x00000004
+    page: 1263
+    fields:
+      I3C4AMEN: {bits: 3, access: RW}
+      I3C4LPEN: {bits: 2, access: RW}
+      I3C4EN: {bits: 1, access: RW}
+      I3C4RST: {bits: 0, access: RW}
+
+  RCC_MUXSELCFGR:
+    offset: 0x1000
+    reset: 0x00000000
+    page: 1264
+    rif: 64
+    fields:
+      MUXSEL7: {bits: "29:28", access: RW}
+      MUXSEL6: {bits: "25:24", access: RW}
+      MUXSEL5: {bits: "21:20", access: RW}
+      MUXSEL4: {bits: "17:16", access: RW}
+      MUXSEL3: {bits: "13:12", access: RW}
+      MUXSEL2: {bits: "9:8", access: RW}
+      MUXSEL1: {bits: "5:4", access: RW}
+      MUXSEL0: {bits: "1:0", access: RW}
+
+  RCC_XBARxCFGR:
+    offset: 0x1018
+    reset: 0x00000045
+    page: 1266
+    array: {index: x, first: 0, last: 63, stride: 0x04}
+    rif: x
+    fields:
+      XBARxSTS: {bits: 7, access: RO}
+      XBARxEN: {bits: 6, access: RW}
+      XBARxSEL: {bits: "3:0", access: RW}
+
+  RCC_PREDIVxCFGR:
+    offset: 0x1118
+    reset: 0x00000000
+    page: 1267
+    array: {index: x, first: 0, last: 63, stride: 0x04}
+    rif: x
+    fields:
+      PREDIVx: {bits: "9:0", access: RW}
+
+  RCC_PREDIVSR1:
+    offset: 0x1218
+    reset: 0x00000000
+    page: 1267
+    fields:
+      PREDIVSTS: {bits: "31:0", access: RO}
+
+  RCC_PREDIVSR2:
+    offset: 0x121C
+    reset: 0x00000000
+    page: 1268
+    fields:
+      PREDIVSTS: {bits: "31:0", access: RO}
+
+  RCC_FINDIVxCFGR:
+    offset: 0x1224
+    reset: 0x00000040
+    page: 1268
+    array: {index: x, first: 0, last: 63, stride: 0x04}
+    rif: x
+    fields:
+      FINDIVxEN: {bits: 6, access: RW}
+      FINDIVx: {bits: "5:0", access: RW}
+
+  RCC_FINDIVSR1:
+    offset: 0x1324
+    reset: 0x00000000
+    page: 1269
+    fields:
+      FINDIVSTS: {bits: "31:0", access: RO}
+
+  RCC_FINDIVSR2:
+    offset: 0x1328
+    reset: 0x00000000
+    page: 1269
+    fields:
+      FINDIVSTS: {bits: "31:0", access: RO}
+
+  RCC_FCALCOBS0CFGR:
+    offset: 0x1340
+    reset: 0x16000087
+    page: 1270
+    rif: 65
+    fields:
+      CKOBSEN: {bits: 26, access: RW}
+      FCALCCKEN: {bits: 25, access: RW}
+      CKOBSDIV: {bits: "24:22", access: RW}
+      CKOBSINV: {bits: 18, access: RW}
+      FCALCCKINV: {bits: 17, access: RW}
+      CKOBSEXTSEL: {bits: 16, access: RW}
+      FCALCCKEXTSEL: {bits: 15, access: RW}
+      CKEXTSEL: {bits: "10:8", access: RW}
+      CKINTSEL: {bits: "7:0", access: RW}
+
+  RCC_FCALCOBS1CFGR:
+    offset: 0x1344
+    reset: 0x06000087
+    page: 1273
+    rif: 65
+    fields:
+      FCALCRSTN: {bits: 27, access: RW}
+      CKOBSEN: {bits: 26, access: RW}
+      CKOBSDIV: {bits: "24:22", access: RW}
+      CKOBSINV: {bits: 18, access: RW}
+      CKOBSEXTSEL: {bits: 16, access: RW}
+      CKEXTSEL: {bits: "10:8", access: RW}
+      CKINTSEL: {bits: "7:0", access: RW}
+
+  RCC_FCALCREFCFGR:
+    offset: 0x1348
+    reset: 0x00004000
+    page: 1275
+    rif: 65
+    fields:
+      FCALCREFCKSEL: {bits: "2:0", access: RW}
+
+  RCC_FCALCCR1:
+    offset: 0x134C
+    reset: 0x00000000
+    page: 1275
+    rif: 65
+    fields:
+      FCALCRUN: {bits: 0, access: RW}
+
+  RCC_FCALCCR2:
+    offset: 0x1354
+    reset: 0x00000000
+    page: 1276
+    rif: 65
+    fields:
+      FCALCTYP: {bits: "21:17", access: RW}
+      FCALCTWC: {bits: "14:11", access: RW}
+      FCALCMD: {bits: "4:3", access: RW}
+
+  RCC_FCALCSR:
+    offset: 0x1358
+    reset: 0x00000000
+    page: 1277
+    fields:
+      FCALCSTS: {bits: 19, access: RO}
+      FVAL: {bits: "16:0", access: RO}
+
+  RCC_PLLyCFGR1:
+    offset: 0x1360
+    reset: 0x10000001
+    page: 1278
+    array: {index: y, first: 4, last: 8, stride: 0x28}
+    rif: 64
+    fields:
+      CKREFST: {bits: 28, access: RC_W}
+      PLLRDY: {bits: 24, access: RO}
+      PLLEN: {bits: 8, access: RW}
+      SSMODRST: {bits: 0, access: RW}
+
+  RCC_PLLyCFGR2:
+    offset: 0x1364
+    reset: 0x00000000
+    page: 1279
+    array: {index: y, first: 4, last: 8, stride: 0x28}
+    rif: 64
+    fields:
+      FBDIV: {bits: "27:16", access: RW}
+      FREFDIV: {bits: "5:0", access: RW}
+
+  RCC_PLLyCFGR3:
+    offset: 0x1368
+    reset: 0x04000000
+    page: 1280
+    array: {index: y, first: 4, last: 8, stride: 0x28}
+    rif: 64
+    fields:
+      SSCGDIS: {bits: 26, access: RW}
+      DACEN: {bits: 25, access: RW}
+      DOWNSPREAD: {bits: 24, access: RW}
+      FRACIN: {bits: "23:0", access: RW}
+
+  RCC_PLLyCFGR4:
+    offset: 0x136C
+    reset: 0x00000000
+    page: 1281
+    array: {index: y, first: 4, last: 8, stride: 0x28}
+    rif: 64
+    fields:
+      BYPASS: {bits: 10, access: RW}
+      FOUTPOSTDIVEN: {bits: 9, access: RW}
+      DSMEN: {bits: 8, access: RW}
+
+  RCC_PLLyCFGR5:
+    offset: 0x1370
+    reset: 0x00000000
+    page: 1282
+    array: {index: y, first: 4, last: 8, stride: 0x28}
+    rif: 64
+    fields:
+      SPREAD: {bits: "20:16", access: RW}
+      DIVVAL: {bits: "3:0", access: RW}
+
+  RCC_PLLyCFGR6:
+    offset: 0x1378
+    reset: 0x00000000
+    page: 1282
+    array: {index: y, first: 4, last: 8, stride: 0x28}
+    rif: 64
+    fields:
+      POSTDIV1: {bits: "2:0", access: RW}
+
+  RCC_PLLyCFGR7:
+    offset: 0x137C
+    reset: 0x00000000
+    page: 1283
+    array: {index: y, first: 4, last: 8, stride: 0x28}
+    rif: 64
+    fields:
+      POSTDIV2: {bits: "2:0", access: RW}
+
+  RCC_VERR:
+    offset: 0xFFF4
+    reset: 0x00000011
+    page: 1283
+    fields:
+      MAJREV: {bits: "7:4", access: RO}
+      MINREV: {bits: "3:0", access: RO}
+
+  RCC_IDR:
+    offset: 0xFFF8
+    reset: 0x00000003
+    page: 1284
+    fields:
+      ID: {bits: "31:0", access: RO}
+
+  RCC_SIDR:
+    offset: 0xFFFC
+    reset: 0xA3C5DD40
+    page: 1284
+    fields:
+      SID: {bits: "31:0", access: RO}
+
+ca35ss_ssc:
+  base: 0x48800000
+  base_secure: 0x58800000
+  # Each register has four addresses: plain, set, clear and toggle.
+  aliases: {rw: 0x0, set: 0x4, clear: 0x8, toggle: 0xC}
+
+ca35ss_ssc_registers:
+  CA35SS_SSC_CHGCLKREQ:
+    offset: 0x000
+    reset: 0x00030003
+    page: 266
+    fields:
+      ARM_DIVSELACK: {bits: 17, access: RO}
+      ARM_DIVSEL: {bits: 16, access: RW}
+      ARM_CHGCLKACK: {bits: 1, access: RO}
+      ARM_CHGCLKREQ: {bits: 0, access: RW}
+
+  CA35SS_SSC_PLL_FREQ1:
+    offset: 0x080
+    reset: 0x00000000
+    page: 268
+    fields:
+      FREFDIV: {bits: "21:16", access: RW}
+      FBDIV: {bits: "11:0", access: RW}
+
+  CA35SS_SSC_PLL_FREQ2:
+    offset: 0x090
+    reset: 0x00000000
+    page: 268
+    fields:
+      POSTDIV2: {bits: "5:3", access: RW}
+      POSTDIV1: {bits: "2:0", access: RW}
+
+  CA35SS_SSC_PLL_EN:
+    offset: 0x0A0
+    reset: 0x00000004
+    page: 269
+    fields:
+      EN_PLL_OBS: {bits: 31, access: RW}
+      NRESET_SWPLL: {bits: 2, access: RW}
+      LOCKP: {bits: 1, access: RO}
+      PLL_EN: {bits: 0, access: RW}
