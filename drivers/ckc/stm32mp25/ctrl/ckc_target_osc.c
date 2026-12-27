@@ -37,15 +37,17 @@ static const struct ckc_osc_switch *ckc_osc_find_switch(const struct ckc_clock *
         { CKC_LSI, RCC_BDCR, 0U, RCC_BDCR, RCC_BDCR_LSION, RCC_BDCR_LSIRDY },
         { CKC_LSE, RCC_BDCR, 0U, RCC_BDCR, RCC_BDCR_LSEON, RCC_BDCR_LSERDY },
     };
+    const struct ckc_osc_switch *found = NULL;
     uint32_t i;
 
     for (i = 0U; i < CKC_ARRAY_LEN(switches); i++) {
         if (clk == ckc_clock_get(switches[i].id)) {
-            return &switches[i];
+            found = &switches[i];
+            break;
         }
     }
 
-    return NULL;
+    return found;
 }
 
 int ckc_bdcr_modify(uint32_t clear, uint32_t set)
@@ -54,12 +56,12 @@ int ckc_bdcr_modify(uint32_t clear, uint32_t set)
     int ret;
 
     ret = ckc_reg_modify(ckc_rcc_addr(RCC_BDCR), clear, set);
-    if (ret != 0) {
-        return ret;
+    if (ret == 0) {
+        reg = ckc_mmio_read32(ckc_rcc_addr(RCC_BDCR));
+        ret = ((reg & (clear | set)) == set) ? 0 : -EIO;
     }
-    reg = ckc_mmio_read32(ckc_rcc_addr(RCC_BDCR));
 
-    return ((reg & (clear | set)) == set) ? 0 : -EIO;
+    return ret;
 }
 
 void ckc_osc_init(void)
@@ -77,26 +79,31 @@ bool ckc_clock_is_osc(const struct ckc_clock *clk)
 
 int64_t ckc_osc_get_rate(const struct ckc_clock *clk)
 {
+    int64_t rate;
     uint32_t reg;
 
     if (ckc_clock_get_type(clk) == CKC_CLK_TYPE_EXTERNAL) {
-        return ckc_clock_get_external_rate(clk);
-    }
-    if (ckc_clock_get_type(clk) == CKC_CLK_TYPE_MSI) {
+        rate = ckc_clock_get_external_rate(clk);
+    } else if (ckc_clock_get_type(clk) == CKC_CLK_TYPE_MSI) {
         reg = ckc_mmio_read32(ckc_rcc_addr(RCC_BDCR));
-        return ((reg & RCC_BDCR_MSIFREQSEL) != 0U) ? CKC_MSI_FAST : CKC_MSI_SLOW;
+        if ((reg & RCC_BDCR_MSIFREQSEL) != 0U) {
+            rate = CKC_MSI_FAST;
+        } else {
+            rate = CKC_MSI_SLOW;
+        }
+    } else {
+        rate = (int64_t)clk->src.fixed_rate;
     }
 
-    return (int64_t)clk->src.fixed_rate;
+    return rate;
 }
 
 int ckc_osc_round_rate(const struct ckc_clock *clk, int64_t *rate)
 {
+    bool fixed = (ckc_clock_get_type(clk) == CKC_CLK_TYPE_FIXED);
     bool valid;
+    int ret;
 
-    if (ckc_clock_get_type(clk) == CKC_CLK_TYPE_FIXED) {
-        return -ENOENT;
-    }
     if (ckc_clock_get_type(clk) == CKC_CLK_TYPE_MSI) {
         valid = (*rate == CKC_MSI_SLOW) || (*rate == CKC_MSI_FAST);
     } else if (clk == ckc_clock_get(CKC_HSE)) {
@@ -105,7 +112,15 @@ int ckc_osc_round_rate(const struct ckc_clock *clk, int64_t *rate)
         valid = (*rate >= 0);
     }
 
-    return valid ? 0 : -ERANGE;
+    if (fixed) {
+        ret = -ENOENT;
+    } else if (valid) {
+        ret = 0;
+    } else {
+        ret = -ERANGE;
+    }
+
+    return ret;
 }
 
 /* An external clock is told its rate; the MSI changes between its two rates. */
@@ -115,53 +130,45 @@ int ckc_osc_set_rate(const struct ckc_clock *clk, int64_t rate)
     int ret;
 
     ret = ckc_osc_round_rate(clk, &new_rate);
-    if (ret != 0) {
-        return ret;
-    }
-    if (ckc_clock_get_type(clk) == CKC_CLK_TYPE_MSI) {
-        return ckc_bdcr_modify((new_rate == CKC_MSI_FAST) ? 0U : RCC_BDCR_MSIFREQSEL,
-                               (new_rate == CKC_MSI_FAST) ? RCC_BDCR_MSIFREQSEL : 0U);
+    if (ret == 0) {
+        if (ckc_clock_get_type(clk) == CKC_CLK_TYPE_MSI) {
+            ret = ckc_bdcr_modify((new_rate == CKC_MSI_FAST) ? 0U : RCC_BDCR_MSIFREQSEL,
+                                  (new_rate == CKC_MSI_FAST) ? RCC_BDCR_MSIFREQSEL : 0U);
+        } else {
+            ckc_clock_set_external_rate(clk, new_rate);
+        }
     }
 
-    ckc_clock_set_external_rate(clk, new_rate);
-
-    return 0;
+    return ret;
 }
 
 static int ckc_osc_write_switch(const struct ckc_osc_switch *osc, bool enable)
 {
-    if (osc->clear_offset != 0U) {
-        return ckc_mmio_write32(ckc_rcc_addr(enable ? osc->offset : osc->clear_offset), osc->on,
-                                0U);
-    }
-    if (osc->offset == RCC_BDCR) {
-        return ckc_bdcr_modify(enable ? 0U : osc->on, enable ? osc->on : 0U);
-    }
-
-    return ckc_reg_modify(ckc_rcc_addr(osc->offset), enable ? 0U : osc->on, enable ? osc->on : 0U);
-}
-
-/* -EBUSY after switching off means that something else, such as a watchdog, keeps it running. */
-int ckc_osc_set_enable(const struct ckc_clock *clk, bool enable)
-{
-    const struct ckc_osc_switch *osc = ckc_osc_find_switch(clk);
-    uint32_t tries = 1U;
-    uint32_t ready;
+    uint32_t clear = enable ? 0U : osc->on;
+    uint32_t set = enable ? osc->on : 0U;
     int ret;
 
-    if (osc == NULL) {
-        return -ENOENT;
+    if (osc->clear_offset != 0U) {
+        ret = ckc_mmio_write32(ckc_rcc_addr(enable ? osc->offset : osc->clear_offset), osc->on, 0U);
+    } else if (osc->offset == RCC_BDCR) {
+        ret = ckc_bdcr_modify(clear, set);
+    } else {
+        ret = ckc_reg_modify(ckc_rcc_addr(osc->offset), clear, set);
     }
 
-    ret = ckc_osc_write_switch(osc, enable);
-    if (ret != 0) {
-        return ret;
-    }
+    return ret;
+}
+
+static int ckc_osc_wait_ready(const struct ckc_osc_switch *osc, bool enable)
+{
+    uint32_t ready = enable ? osc->ready : 0U;
+    uint32_t tries = 1U;
+    int ret;
 
     if (enable && (osc->id == CKC_LSE)) {
         tries = CKC_LSE_START_TRIES;
     }
-    ready = enable ? osc->ready : 0U;
+
     ret = ckc_mmio_poll32(ckc_rcc_addr(osc->ready_offset), osc->ready, ready);
     while ((ret != 0) && (tries > 1U)) {
         ckc_delay_us(CKC_LSE_START_US);
@@ -172,13 +179,30 @@ int ckc_osc_set_enable(const struct ckc_clock *clk, bool enable)
     return ret;
 }
 
+/* -EBUSY after switching off means that something else, such as a watchdog, keeps it running. */
+int ckc_osc_set_enable(const struct ckc_clock *clk, bool enable)
+{
+    const struct ckc_osc_switch *osc = ckc_osc_find_switch(clk);
+    int ret = -ENOENT;
+
+    if (osc != NULL) {
+        ret = ckc_osc_write_switch(osc, enable);
+        if (ret == 0) {
+            ret = ckc_osc_wait_ready(osc, enable);
+        }
+    }
+
+    return ret;
+}
+
 bool ckc_osc_get_enable(const struct ckc_clock *clk)
 {
     const struct ckc_osc_switch *osc = ckc_osc_find_switch(clk);
+    bool enable = true;
 
-    if (osc == NULL) {
-        return true;
+    if (osc != NULL) {
+        enable = (ckc_mmio_read32(ckc_rcc_addr(osc->offset)) & osc->on) != 0U;
     }
 
-    return (ckc_mmio_read32(ckc_rcc_addr(osc->offset)) & osc->on) != 0U;
+    return enable;
 }

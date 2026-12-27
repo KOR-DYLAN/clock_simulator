@@ -65,28 +65,31 @@ static int64_t ckc_pll_get_limit(const struct ckc_clock *clk)
 /* PLL3 passes its reference clock on after a reset. */
 static bool ckc_pll_is_bypassed(const struct ckc_clock *clk)
 {
-    uint32_t bypass = RCC_PLLCFGR4_BYPASS | RCC_PLLCFGR4_FOUTPOSTDIVEN;
+    uint32_t mask = RCC_PLLCFGR4_BYPASS | RCC_PLLCFGR4_FOUTPOSTDIVEN;
+    bool bypassed = false;
 
-    if (ckc_pll_is_cpupll(clk)) {
-        return false;
+    if (!ckc_pll_is_cpupll(clk)) {
+        bypassed = (ckc_mmio_read32(ckc_pll_addr(clk, RCC_PLLCFGR4)) & mask) == mask;
     }
 
-    return (ckc_mmio_read32(ckc_pll_addr(clk, RCC_PLLCFGR4)) & bypass) == bypass;
+    return bypassed;
 }
 
 int64_t ckc_pll_clk_get_rate(const struct ckc_clock *clk)
 {
     union ckc_pll_config config;
+    int64_t rate = 0;
 
     if (ckc_pll_is_bypassed(clk)) {
-        return ckc_clock_get_source_rate(clk, 0U);
+        rate = ckc_clock_get_source_rate(clk, 0U);
+    } else if (ckc_pll_clk_get_enable(clk)) {
+        ckc_pll_clk_get_config(clk, &config);
+        rate = ckc_pll_calc_out_rate(ckc_clock_get_source_rate(clk, 0U), &config.fracpll);
+    } else {
+        /* off */
     }
-    if (!ckc_pll_clk_get_enable(clk)) {
-        return 0;
-    }
-    ckc_pll_clk_get_config(clk, &config);
 
-    return ckc_pll_calc_out_rate(ckc_clock_get_source_rate(clk, 0U), &config.fracpll);
+    return rate;
 }
 
 int ckc_pll_clk_get_rate_range(const struct ckc_clock *clk, int64_t *min_rate, int64_t *max_rate)
@@ -113,27 +116,32 @@ static bool ckc_pll_is_better(const struct ckc_pll_choice *cur, const struct ckc
 {
     int64_t cur_error = ckc_abs_diff(cur->rate, rate);
     int64_t best_error = ckc_abs_diff(best->rate, rate);
+    bool better;
 
     if ((best->rate == 0) || (cur_error != best_error)) {
-        return (best->rate == 0) || (cur_error < best_error);
-    }
-    if ((cur->cfg.frac == 0) != (best->cfg.frac == 0)) {
-        return cur->cfg.frac == 0;
-    }
-    if (cur->cfg.refdiv != best->cfg.refdiv) {
-        return cur->cfg.refdiv < best->cfg.refdiv;
+        better = (best->rate == 0) || (cur_error < best_error);
+    } else if ((cur->cfg.frac == 0) != (best->cfg.frac == 0)) {
+        better = (cur->cfg.frac == 0);
+    } else if (cur->cfg.refdiv != best->cfg.refdiv) {
+        better = (cur->cfg.refdiv < best->cfg.refdiv);
+    } else {
+        better = (cur->vco < best->vco);
     }
 
-    return cur->vco < best->vco;
+    return better;
 }
 
 static bool ckc_pll_is_fbdiv_valid(int64_t fbdiv, int64_t frac)
 {
+    int64_t min = CKC_PLL_FBDIV_MIN;
+    int64_t max = CKC_PLL_FBDIV_MAX;
+
     if (frac != 0) {
-        return (fbdiv >= CKC_PLL_FRAC_FBDIV_MIN) && (fbdiv <= CKC_PLL_FRAC_FBDIV_MAX);
+        min = CKC_PLL_FRAC_FBDIV_MIN;
+        max = CKC_PLL_FRAC_FBDIV_MAX;
     }
 
-    return (fbdiv >= CKC_PLL_FBDIV_MIN) && (fbdiv <= CKC_PLL_FBDIV_MAX);
+    return (fbdiv >= min) && (fbdiv <= max);
 }
 
 /*
@@ -147,14 +155,13 @@ static int64_t ckc_pll_calc_ratio(int64_t ref_rate, int64_t vco, bool use_frac,
     int64_t ratio = (vco * (int64_t)cfg->refdiv * CKC_PLL_FRAC_ONE) / ref_rate;
     int64_t fbdiv = ratio / CKC_PLL_FRAC_ONE;
     int64_t frac = use_frac ? (ratio % CKC_PLL_FRAC_ONE) : 0;
-    int64_t real_vco;
+    int64_t real_vco = 0;
 
-    if (!ckc_pll_is_fbdiv_valid(fbdiv, frac)) {
-        return 0;
+    if (ckc_pll_is_fbdiv_valid(fbdiv, frac)) {
+        cfg->fbdiv = (uint16_t)fbdiv;
+        cfg->frac = frac;
+        real_vco = ckc_pll_calc_rate(ref_rate, cfg, 1);
     }
-    cfg->fbdiv = (uint16_t)fbdiv;
-    cfg->frac = frac;
-    real_vco = ckc_pll_calc_rate(ref_rate, cfg, 1);
 
     return (real_vco >= CKC_PLL_VCO_MIN) ? real_vco : 0;
 }
@@ -162,74 +169,93 @@ static int64_t ckc_pll_calc_ratio(int64_t ref_rate, int64_t vco, bool use_frac,
 static int ckc_pll_check_ref(int64_t ref_rate, bool use_frac)
 {
     int64_t min_rate = use_frac ? CKC_PLL_FRAC_REF_MIN : CKC_PLL_REF_MIN;
+    int ret = 0;
 
     if (ref_rate == 0) {
-        return -ENODATA;
+        ret = -ENODATA;
+    } else if (ref_rate < min_rate) {
+        ret = -EDOM;
+    } else {
+        /* within the limits */
     }
 
-    return (ref_rate < min_rate) ? -EDOM : 0;
+    return ret;
 }
 
 /*
  * Whole ratios are tried with every reference divider that leaves at least the lowest reference
- * rate behind it, a fraction only without division.
+ * rate behind it, a fraction only without division. first_refdiv 0 stands for the setting with a
+ * fraction.
  */
+static void ckc_pll_try_refdivs(int64_t ref_rate, int64_t rate, uint32_t first_refdiv,
+                                struct ckc_pll_choice *cur, struct ckc_pll_choice *best)
+{
+    uint32_t postdiv = (uint32_t)cur->cfg.postdiv1 * cur->cfg.postdiv2;
+    int64_t vco = rate * (int64_t)postdiv;
+    uint32_t refdiv;
+    uint32_t rate32;
+
+    for (refdiv = first_refdiv; refdiv <= CKC_PLL_REFDIV_MAX; refdiv++) {
+        cur->cfg.refdiv = (refdiv != 0U) ? (uint8_t)refdiv : (uint8_t)1U;
+        if (ref_rate < (CKC_PLL_REF_MIN * (int64_t)cur->cfg.refdiv)) {
+            break;
+        }
+        cur->vco = ckc_pll_calc_ratio(ref_rate, vco, refdiv == 0U, &cur->cfg);
+        if (cur->vco != 0) {
+            rate32 = (uint32_t)cur->vco / postdiv; /* the VCO stays below 2^32 */
+            cur->rate = (int64_t)rate32;
+            if (ckc_pll_is_better(cur, best, rate)) {
+                *best = *cur;
+            }
+        }
+    }
+}
+
+static void ckc_pll_search(int64_t ref_rate, int64_t rate, uint32_t first_refdiv,
+                           struct ckc_pll_choice *best)
+{
+    struct ckc_pll_choice cur = { 0 };
+    uint8_t postdiv1;
+    uint8_t postdiv2;
+    int64_t vco;
+
+    for (postdiv1 = 1U; postdiv1 <= CKC_PLL_POSTDIV_MAX; postdiv1++) {
+        for (postdiv2 = 1U; postdiv2 <= postdiv1; postdiv2++) {
+            vco = rate * (int64_t)postdiv1 * (int64_t)postdiv2;
+            if ((vco >= CKC_PLL_VCO_MIN) && (vco <= CKC_PLL_VCO_MAX)) {
+                cur.cfg.postdiv1 = postdiv1;
+                cur.cfg.postdiv2 = postdiv2;
+                ckc_pll_try_refdivs(ref_rate, rate, first_refdiv, &cur, best);
+            }
+        }
+    }
+}
+
 static int ckc_pll_find_setting(const struct ckc_clock *clk, int64_t ref_rate, int64_t rate,
                                 struct ckc_pll_choice *best)
 {
     bool use_frac = !ckc_pll_is_cpupll(clk) && (ref_rate >= CKC_PLL_FRAC_REF_MIN);
-    struct ckc_pll_choice cur = { 0 };
-    uint32_t first_refdiv = 1U;
-    uint32_t postdiv;
-    uint32_t refdiv;
-    uint32_t rate32;
-    int64_t vco;
     int ret;
 
-    ret = ckc_pll_check_ref(ref_rate, false);
-    if (ret != 0) {
-        return ret;
-    }
-    if (rate <= 0) {
-        return -EPERM;
-    }
-    if (rate > ckc_pll_get_limit(clk)) {
-        return -EOVERFLOW;
-    }
-
-    /* refdiv 0 stands for the setting with a fraction */
-    if (use_frac) {
-        first_refdiv = 0U;
-    }
-
     best->rate = 0;
-    for (cur.cfg.postdiv1 = 1U; cur.cfg.postdiv1 <= CKC_PLL_POSTDIV_MAX; cur.cfg.postdiv1++) {
-        for (cur.cfg.postdiv2 = 1U; cur.cfg.postdiv2 <= cur.cfg.postdiv1; cur.cfg.postdiv2++) {
-            postdiv = (uint32_t)cur.cfg.postdiv1 * cur.cfg.postdiv2;
-            vco = rate * (int64_t)postdiv;
-            if ((vco < CKC_PLL_VCO_MIN) || (vco > CKC_PLL_VCO_MAX)) {
-                continue;
-            }
 
-            for (refdiv = first_refdiv; refdiv <= CKC_PLL_REFDIV_MAX; refdiv++) {
-                cur.cfg.refdiv = (refdiv != 0U) ? (uint8_t)refdiv : (uint8_t)1U;
-                if (ref_rate < (CKC_PLL_REF_MIN * (int64_t)cur.cfg.refdiv)) {
-                    break;
-                }
-                cur.vco = ckc_pll_calc_ratio(ref_rate, vco, refdiv == 0U, &cur.cfg);
-                if (cur.vco == 0) {
-                    continue;
-                }
-                rate32 = (uint32_t)cur.vco / postdiv; /* the VCO stays below 2^32 */
-                cur.rate = (int64_t)rate32;
-                if (ckc_pll_is_better(&cur, best, rate)) {
-                    *best = cur;
-                }
+    ret = ckc_pll_check_ref(ref_rate, false);
+    if (ret == 0) {
+        if (rate <= 0) {
+            ret = -EPERM;
+        } else if (rate > ckc_pll_get_limit(clk)) {
+            ret = -EOVERFLOW;
+        } else {
+            ckc_pll_search(ref_rate, rate, use_frac ? 0U : 1U, best);
+            if (best->rate != 0) {
+                ret = 0;
+            } else {
+                ret = -EOVERFLOW;
             }
         }
     }
 
-    return (best->rate != 0) ? 0 : -EOVERFLOW;
+    return ret;
 }
 
 int ckc_pll_clk_determine_rate(const struct ckc_clock *clk, struct ckc_rate_request *request)
@@ -239,15 +265,13 @@ int ckc_pll_clk_determine_rate(const struct ckc_clock *clk, struct ckc_rate_requ
     int ret;
 
     ret = ckc_pll_find_setting(clk, ref_rate, request->rate, &choice);
-    if (ret != 0) {
-        return ret;
+    if (ret == 0) {
+        request->rate = choice.rate;
+        request->best_parent_id = ckc_clock_get_parent(clk, 0);
+        request->best_parent_rate = ref_rate;
     }
 
-    request->rate = choice.rate;
-    request->best_parent_id = ckc_clock_get_parent(clk, 0);
-    request->best_parent_rate = ref_rate;
-
-    return 0;
+    return ret;
 }
 
 /* Checks */
@@ -260,20 +284,14 @@ static int ckc_pll_check_spread(int64_t ref_rate, const struct ckc_fracpll_confi
     int64_t period = CKC_PLL_SPREAD_POINTS * (int64_t)cfg->spread_div;
     int64_t vco = ckc_pll_calc_rate(ref_rate, cfg, 1);
     int64_t change = (vco * (int64_t)cfg->spread) / 1000;
+    bool in_range = (cfg->frac == 0) && (cfg->spread != 0U) &&
+                    (cfg->spread <= CKC_PLL_SPREAD_MAX) && (cfg->spread_div != 0U) &&
+                    (cfg->spread_div <= CKC_PLL_SPREAD_DIV_MAX);
+    bool slow = (pfd * CKC_PLL_SPREAD_MIN_RATIO) <= (limit * period);
+    bool vco_valid = ((vco - change) >= CKC_PLL_VCO_MIN) &&
+                     (cfg->down_spread || ((vco + change) <= CKC_PLL_VCO_MAX));
 
-    if ((cfg->frac != 0) || (cfg->spread == 0U) || (cfg->spread > CKC_PLL_SPREAD_MAX) ||
-        (cfg->spread_div == 0U) || (cfg->spread_div > CKC_PLL_SPREAD_DIV_MAX)) {
-        return -EPROTO;
-    }
-    if ((pfd * CKC_PLL_SPREAD_MIN_RATIO) > (limit * period)) {
-        return -EPROTO;
-    }
-    if (((vco - change) < CKC_PLL_VCO_MIN) ||
-        (!cfg->down_spread && ((vco + change) > CKC_PLL_VCO_MAX))) {
-        return -EPROTO;
-    }
-
-    return 0;
+    return (in_range && slow && vco_valid) ? 0 : -EPROTO;
 }
 
 static bool ckc_pll_are_dividers_valid(const struct ckc_fracpll_config *cfg)
@@ -294,28 +312,29 @@ static bool ckc_pll_is_modulated(const struct ckc_fracpll_config *cfg)
 static int ckc_pll_check_config(const struct ckc_clock *clk, const struct ckc_fracpll_config *cfg)
 {
     int64_t ref_rate = ckc_clock_get_source_rate(clk, 0U);
-    int64_t vco;
+    int64_t vco = ckc_pll_calc_rate(ref_rate, cfg, 1);
     int ret;
 
     if (!ckc_pll_are_dividers_valid(cfg)) {
-        return -EDOM;
-    }
-    if (ckc_pll_is_cpupll(clk) && ckc_pll_is_modulated(cfg)) {
-        return -EOPNOTSUPP;
-    }
-
-    ret = ckc_pll_check_ref(ref_rate, ckc_pll_is_modulated(cfg));
-    if (ret != 0) {
-        return ret;
+        ret = -EDOM;
+    } else if (ckc_pll_is_cpupll(clk) && ckc_pll_is_modulated(cfg)) {
+        ret = -EOPNOTSUPP;
+    } else {
+        ret = ckc_pll_check_ref(ref_rate, ckc_pll_is_modulated(cfg));
     }
 
-    vco = ckc_pll_calc_rate(ref_rate, cfg, 1);
-    if ((vco < CKC_PLL_VCO_MIN) || (vco > CKC_PLL_VCO_MAX) ||
-        (ckc_pll_calc_out_rate(ref_rate, cfg) > ckc_pll_get_limit(clk))) {
-        return -EOVERFLOW;
+    if (ret == 0) {
+        if ((vco < CKC_PLL_VCO_MIN) || (vco > CKC_PLL_VCO_MAX) ||
+            (ckc_pll_calc_out_rate(ref_rate, cfg) > ckc_pll_get_limit(clk))) {
+            ret = -EOVERFLOW;
+        } else if (cfg->spread_en) {
+            ret = ckc_pll_check_spread(ref_rate, cfg);
+        } else {
+            /* nothing more to check */
+        }
     }
 
-    return cfg->spread_en ? ckc_pll_check_spread(ref_rate, cfg) : 0;
+    return ret;
 }
 
 /* PLL1 */
@@ -357,16 +376,15 @@ static int ckc_cpupll_start(void)
     int ret;
 
     ret = ckc_cpupll_modify_en(SSC_PLL_EN_NRESET_SWPLL, 0U);
-    ret = (ret != 0) ? ret : ckc_cpupll_modify_en(0U, SSC_PLL_EN_PLL_EN);
-    if (ret != 0) {
-        return ret;
+    if (ret == 0) {
+        ret = ckc_cpupll_modify_en(0U, SSC_PLL_EN_PLL_EN);
     }
-    ret = ckc_mmio_poll32(ckc_cpupll_addr(SSC_PLL_EN), SSC_PLL_EN_LOCKP, SSC_PLL_EN_LOCKP);
-    if (ret != 0) {
-        return -ETIMEDOUT;
+    if (ret == 0) {
+        ret = ckc_mmio_poll32(ckc_cpupll_addr(SSC_PLL_EN), SSC_PLL_EN_LOCKP, SSC_PLL_EN_LOCKP);
+        ret = (ret != 0) ? -ETIMEDOUT : ckc_cpupll_modify_en(0U, SSC_PLL_EN_NRESET_SWPLL);
     }
 
-    return ckc_cpupll_modify_en(0U, SSC_PLL_EN_NRESET_SWPLL);
+    return ret;
 }
 
 static void ckc_cpupll_read(struct ckc_fracpll_config *cfg)
@@ -390,12 +408,12 @@ static int ckc_fracpll_stop(const struct ckc_clock *clk)
     int ret;
 
     ret = ckc_reg_modify(ckc_pll_addr(clk, 0U), RCC_PLLCFGR1_PLLEN, RCC_PLLCFGR1_SSMODRST);
-    if (ret != 0) {
-        return ret;
+    if (ret == 0) {
+        ckc_delay_us(CKC_PLL_RESET_US);
+        ret = ckc_mmio_poll32(ckc_pll_addr(clk, 0U), RCC_PLLCFGR1_PLLRDY, 0U);
     }
-    ckc_delay_us(CKC_PLL_RESET_US);
 
-    return ckc_mmio_poll32(ckc_pll_addr(clk, 0U), RCC_PLLCFGR1_PLLRDY, 0U);
+    return ret;
 }
 
 static int ckc_fracpll_write(const struct ckc_clock *clk, const struct ckc_fracpll_config *cfg)
@@ -454,13 +472,13 @@ static int ckc_fracpll_start(const struct ckc_clock *clk, bool modulate)
         ckc_delay_us(CKC_PLL_CYCLES_US);
         ret = ckc_reg_modify(cfgr1, RCC_PLLCFGR1_SSMODRST, 0U);
     }
-    if (ret != 0) {
-        return ret;
+    if (ret == 0) {
+        if (ckc_mmio_poll32(cfgr1, RCC_PLLCFGR1_PLLRDY, RCC_PLLCFGR1_PLLRDY) != 0) {
+            ret = -ETIMEDOUT;
+        }
     }
 
-    ret = ckc_mmio_poll32(cfgr1, RCC_PLLCFGR1_PLLRDY, RCC_PLLCFGR1_PLLRDY);
-
-    return (ret != 0) ? -ETIMEDOUT : 0;
+    return ret;
 }
 
 static void ckc_fracpll_read(const struct ckc_clock *clk, struct ckc_fracpll_config *cfg)
@@ -518,6 +536,19 @@ static bool ckc_pll_is_new_frac(const struct ckc_fracpll_config *old,
            (old->postdiv1 == cfg->postdiv1) && (old->postdiv2 == cfg->postdiv2);
 }
 
+static int ckc_pll_restart(const struct ckc_clock *clk, const struct ckc_fracpll_config *cfg,
+                           bool was_on)
+{
+    int ret;
+
+    ret = was_on ? ckc_pll_stop(clk) : 0;
+    if (ret == 0) {
+        ret = ckc_pll_is_cpupll(clk) ? ckc_cpupll_write(cfg) : ckc_fracpll_write(clk, cfg);
+    }
+
+    return ((ret != 0) || !was_on) ? ret : ckc_pll_start(clk, cfg);
+}
+
 /* A PLL that is on stops, takes the setting and starts again; one that is off stays off. */
 static int ckc_pll_program(const struct ckc_clock *clk, const struct ckc_fracpll_config *cfg)
 {
@@ -527,16 +558,13 @@ static int ckc_pll_program(const struct ckc_clock *clk, const struct ckc_fracpll
 
     ckc_pll_clk_get_config(clk, &old);
     if (was_on && ckc_pll_is_new_frac(&old.fracpll, cfg)) {
-        return ckc_reg_set_field(ckc_pll_addr(clk, RCC_PLLCFGR3), RCC_PLLCFGR3_FRACIN,
-                                 (uint32_t)cfg->frac, 0U);
+        ret = ckc_reg_set_field(ckc_pll_addr(clk, RCC_PLLCFGR3), RCC_PLLCFGR3_FRACIN,
+                                (uint32_t)cfg->frac, 0U);
+    } else {
+        ret = ckc_pll_restart(clk, cfg, was_on);
     }
 
-    ret = was_on ? ckc_pll_stop(clk) : 0;
-    if (ret == 0) {
-        ret = ckc_pll_is_cpupll(clk) ? ckc_cpupll_write(cfg) : ckc_fracpll_write(clk, cfg);
-    }
-
-    return ((ret != 0) || !was_on) ? ret : ckc_pll_start(clk, cfg);
+    return ret;
 }
 
 /* The spread spectrum fits one ratio only, so a new rate turns it off. */
@@ -568,54 +596,68 @@ void ckc_pll_clk_get_config(const struct ckc_clock *clk, union ckc_pll_config *c
     }
 }
 
+static int ckc_pll_start_spread(const struct ckc_clock *clk, uint32_t mod_rate, bool down,
+                                struct ckc_fracpll_config *cfg)
+{
+    int64_t period = CKC_PLL_SPREAD_POINTS * CKC_PLL_SPREAD_FREQ * (int64_t)cfg->refdiv;
+    int ret = -EDOM;
+    int64_t div;
+
+    if (period != 0) {
+        div = (ckc_clock_get_source_rate(clk, 0U) + (period / 2)) / period;
+        if (div < CKC_PLL_SPREAD_DIV_MIN) {
+            div = CKC_PLL_SPREAD_DIV_MIN;
+        }
+        cfg->spread_div = (div < (int64_t)CKC_PLL_SPREAD_DIV_MAX) ? (uint8_t)div
+                                                                  : (uint8_t)CKC_PLL_SPREAD_DIV_MAX;
+        cfg->spread = (uint8_t)(mod_rate / CKC_MOD_RATE_STEP);
+        cfg->down_spread = down;
+        cfg->spread_en = true;
+
+        ret = ckc_pll_check_config(clk, cfg);
+        if (ret == 0) {
+            ret = ckc_pll_program(clk, cfg);
+        }
+    }
+
+    return ret;
+}
+
+static int ckc_pll_stop_spread(const struct ckc_clock *clk, struct ckc_fracpll_config *cfg)
+{
+    int ret = 0;
+
+    if (cfg->spread_en) {
+        cfg->spread_en = false;
+        cfg->spread = 0U;
+        ret = ckc_pll_program(clk, cfg);
+    }
+
+    return ret;
+}
+
 /*
  * mod_rate is the depth, in steps of 0.1 %; 0 turns the spread spectrum off. sel_pf 0 moves the
  * rate down only, 1 up and down. A PLL that is on stops for the change.
  */
 int ckc_pll_clk_set_sscg(const struct ckc_clock *clk, uint32_t mod_rate, uint32_t sel_pf)
 {
-    struct ckc_fracpll_config *cfg;
     union ckc_pll_config config;
-    int64_t period;
-    int64_t div;
     int ret;
 
     if (ckc_pll_is_cpupll(clk)) {
-        return -EOPNOTSUPP;
-    }
-    if ((sel_pf > 1U) || (mod_rate > (CKC_PLL_SPREAD_MAX * CKC_MOD_RATE_STEP)) ||
-        ((mod_rate != 0U) && (mod_rate < CKC_MOD_RATE_STEP))) {
-        return -EPROTO;
-    }
-
-    ckc_pll_clk_get_config(clk, &config);
-    cfg = &config.fracpll;
-    if (mod_rate == 0U) {
-        if (!cfg->spread_en) {
-            return 0;
-        }
-        cfg->spread_en = false;
-        cfg->spread = 0U;
-        return ckc_pll_program(clk, cfg);
-    }
-    if (cfg->refdiv == 0U) {
-        return -EDOM;
+        ret = -EOPNOTSUPP;
+    } else if ((sel_pf > 1U) || (mod_rate > (CKC_PLL_SPREAD_MAX * CKC_MOD_RATE_STEP)) ||
+               ((mod_rate != 0U) && (mod_rate < CKC_MOD_RATE_STEP))) {
+        ret = -EPROTO;
+    } else {
+        ckc_pll_clk_get_config(clk, &config);
+        ret = (mod_rate != 0U)
+                  ? ckc_pll_start_spread(clk, mod_rate, sel_pf == 0U, &config.fracpll)
+                  : ckc_pll_stop_spread(clk, &config.fracpll);
     }
 
-    period = CKC_PLL_SPREAD_POINTS * CKC_PLL_SPREAD_FREQ * (int64_t)cfg->refdiv;
-    div = (ckc_clock_get_source_rate(clk, 0U) + (period / 2)) / period;
-    if (div < CKC_PLL_SPREAD_DIV_MIN) {
-        div = CKC_PLL_SPREAD_DIV_MIN;
-    }
-    cfg->spread_div = (div < (int64_t)CKC_PLL_SPREAD_DIV_MAX) ? (uint8_t)div
-                                                              : (uint8_t)CKC_PLL_SPREAD_DIV_MAX;
-    cfg->spread = (uint8_t)(mod_rate / CKC_MOD_RATE_STEP);
-    cfg->down_spread = (sel_pf == 0U);
-    cfg->spread_en = true;
-
-    ret = ckc_pll_check_config(clk, cfg);
-
-    return (ret != 0) ? ret : ckc_pll_program(clk, cfg);
+    return ret;
 }
 
 /* A PLL starts only with a setting within the limits. */
@@ -625,23 +667,25 @@ int ckc_pll_clk_set_enable(const struct ckc_clock *clk, bool enable)
     int ret;
 
     if (enable == ckc_pll_clk_get_enable(clk)) {
-        return 0;
-    }
-    if (!enable) {
-        return ckc_pll_stop(clk);
+        ret = 0;
+    } else if (enable) {
+        ckc_pll_clk_get_config(clk, &config);
+        ret = ckc_pll_check_config(clk, &config.fracpll);
+        if (ret == 0) {
+            ret = ckc_pll_start(clk, &config.fracpll);
+        }
+    } else {
+        ret = ckc_pll_stop(clk);
     }
 
-    ckc_pll_clk_get_config(clk, &config);
-    ret = ckc_pll_check_config(clk, &config.fracpll);
-
-    return (ret != 0) ? ret : ckc_pll_start(clk, &config.fracpll);
+    return ret;
 }
 
 bool ckc_pll_clk_get_enable(const struct ckc_clock *clk)
 {
-    if (ckc_pll_is_cpupll(clk)) {
-        return (ckc_mmio_read32(ckc_cpupll_addr(SSC_PLL_EN)) & SSC_PLL_EN_PLL_EN) != 0U;
-    }
+    bool cpupll = ckc_pll_is_cpupll(clk);
+    uintptr_t addr = cpupll ? ckc_cpupll_addr(SSC_PLL_EN) : ckc_pll_addr(clk, 0U);
+    uint32_t mask = cpupll ? SSC_PLL_EN_PLL_EN : RCC_PLLCFGR1_PLLEN;
 
-    return (ckc_mmio_read32(ckc_pll_addr(clk, 0U)) & RCC_PLLCFGR1_PLLEN) != 0U;
+    return (ckc_mmio_read32(addr) & mask) != 0U;
 }

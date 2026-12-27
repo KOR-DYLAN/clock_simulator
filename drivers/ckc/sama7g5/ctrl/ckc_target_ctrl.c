@@ -210,26 +210,34 @@ int64_t ckc_ctrl_get_pll_rate(const struct ckc_clock *clk, const struct ckc_cloc
  */
 static int64_t ckc_gclk_get_max_rate(const struct ckc_clock *clk)
 {
+    int64_t mck1_rate;
     int64_t rate;
 
     if (clk->sfr_type == CKC_GCLK_MAX_NONE) {
-        return INT64_MAX;
+        rate = INT64_MAX;
+    } else if (clk->sfr_type != CKC_GCLK_MAX_MCK1_3) {
+        rate = (int64_t)clk->sfr_type * 1000000;
+    } else {
+        mck1_rate = ckc_clock_get_rate_for(ckc_clock_get(CKC_MCK1), clk);
+        rate = ((mck1_rate != 0) ? mck1_rate : CKC_MCK1_MAX) / 3;
     }
-    if (clk->sfr_type != CKC_GCLK_MAX_MCK1_3) {
-        return (int64_t)clk->sfr_type * 1000000;
-    }
-    rate = ckc_clock_get_rate_for(ckc_clock_get(CKC_MCK1), clk);
 
-    return ((rate != 0) ? rate : CKC_MCK1_MAX) / 3;
+    return rate;
 }
 
 static int64_t ckc_mck_get_max_rate(const struct ckc_clock *clk)
 {
+    int64_t rate = CKC_MCK4_MAX;
+
     if (clk == ckc_clock_get(CKC_MCK1)) {
-        return CKC_MCK1_MAX;
+        rate = CKC_MCK1_MAX;
+    } else if (clk == ckc_clock_get(CKC_MCK3)) {
+        rate = CKC_MCK3_MAX;
+    } else {
+        /* MCK4, or MCK2 with the limit of its PLL */
     }
 
-    return (clk == ckc_clock_get(CKC_MCK3)) ? CKC_MCK3_MAX : CKC_MCK4_MAX;
+    return rate;
 }
 
 int64_t ckc_ctrl_get_max_rate(const struct ckc_clock *clk)
@@ -303,6 +311,15 @@ uint32_t ckc_ctrl_round_div(const struct ckc_clock *clk, uint32_t div)
     return rounded;
 }
 
+static int ckc_mck_set_field(const struct ckc_clock *clk, bool running, uint32_t mask, uint32_t val)
+{
+    int ret;
+
+    ret = ckc_indexed_modify(clk, mask, val);
+
+    return ((ret != 0) || !running) ? ret : ckc_pmc_wait_status(PMC_SR_MCKXRDY);
+}
+
 /*
  * A divisor that grows is written before the source select, and one that shrinks after it: the
  * clock never runs faster than both the old and the new rate.
@@ -315,34 +332,30 @@ static int ckc_mck_set(const struct ckc_clock *clk, const struct ckc_ctrl *old,
     bool div_first = (old->div == 0U) || (choice->div > old->div);
     int ret;
 
-    ret = div_first ? ckc_indexed_modify(clk, PMC_MCR_DIV, pres)
-                    : ckc_indexed_modify(clk, PMC_MCR_CSS, css);
-    if ((ret == 0) && old->en) {
-        ret = ckc_pmc_wait_status(PMC_SR_MCKXRDY);
-    }
-    if (ret != 0) {
-        return ret;
+    ret = div_first ? ckc_mck_set_field(clk, old->en, PMC_MCR_DIV, pres)
+                    : ckc_mck_set_field(clk, old->en, PMC_MCR_CSS, css);
+    if (ret == 0) {
+        ret = div_first ? ckc_mck_set_field(clk, old->en, PMC_MCR_CSS, css)
+                        : ckc_mck_set_field(clk, old->en, PMC_MCR_DIV, pres);
     }
 
-    ret = div_first ? ckc_indexed_modify(clk, PMC_MCR_CSS, css)
-                    : ckc_indexed_modify(clk, PMC_MCR_DIV, pres);
-
-    return ((ret != 0) || !old->en) ? ret : ckc_pmc_wait_status(PMC_SR_MCKXRDY);
+    return ret;
 }
 
 /* One field of PMC_CPU_CKR; the next one may only change when the clock is ready again. */
 static int ckc_cpu_set_field(uint32_t mask, uint32_t val)
 {
     uintptr_t addr = ckc_pmc_addr(PMC_CPU_CKR);
-    int ret;
+    int ret = 0;
 
-    if (ckc_field_get(mask, ckc_mmio_read32(addr)) == val) {
-        return 0;
+    if (ckc_field_get(mask, ckc_mmio_read32(addr)) != val) {
+        ret = ckc_reg_set_field(addr, mask, val, 0U);
+        if (ret == 0) {
+            ret = ckc_pmc_wait_status(PMC_SR_MCKRDY);
+        }
     }
 
-    ret = ckc_reg_set_field(addr, mask, val, 0U);
-
-    return (ret != 0) ? ret : ckc_pmc_wait_status(PMC_SR_MCKRDY);
+    return ret;
 }
 
 static int ckc_cpu_set_mdiv(uint32_t div)
@@ -421,16 +434,9 @@ int ckc_ctrl_set_enable(const struct ckc_clock *clk, const struct ckc_ctrl *old,
     return ((ret != 0) || !enable) ? ret : ckc_pmc_wait_status(ready);
 }
 
-/* Neither a clock output nor a generic clock switches without glitches: off for the change. */
-static int ckc_gated_set(const struct ckc_clock *clk, const struct ckc_ctrl *old,
-                         const struct ckc_ctrl_choice *choice)
+static int ckc_gated_write(const struct ckc_clock *clk, const struct ckc_ctrl_choice *choice)
 {
     int ret;
-
-    ret = old->en ? ckc_ctrl_set_enable(clk, old, false) : 0;
-    if (ret != 0) {
-        return ret;
-    }
 
     if (ckc_clock_get_type(clk) == CKC_CLK_TYPE_PCK) {
         ret = ckc_reg_modify(ckc_clock_get_addr(clk), PMC_PCK_CSS | PMC_PCK_PRES,
@@ -440,6 +446,20 @@ static int ckc_gated_set(const struct ckc_clock *clk, const struct ckc_ctrl *old
         ret = ckc_indexed_modify(clk, PMC_PCR_GCLKCSS | PMC_PCR_GCLKDIV,
                                  ckc_field_prep(PMC_PCR_GCLKCSS, choice->sel) |
                                      ckc_field_prep(PMC_PCR_GCLKDIV, choice->div - 1U));
+    }
+
+    return ret;
+}
+
+/* Neither a clock output nor a generic clock switches without glitches: off for the change. */
+static int ckc_gated_set(const struct ckc_clock *clk, const struct ckc_ctrl *old,
+                         const struct ckc_ctrl_choice *choice)
+{
+    int ret;
+
+    ret = old->en ? ckc_ctrl_set_enable(clk, old, false) : 0;
+    if (ret == 0) {
+        ret = ckc_gated_write(clk, choice);
     }
 
     return ((ret != 0) || !old->en) ? ret : ckc_ctrl_set_enable(clk, old, true);

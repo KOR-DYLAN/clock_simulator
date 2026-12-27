@@ -72,11 +72,15 @@ void ckc_delay_us(uint32_t us)
  */
 int ckc_determine_rate(enum ckc_node_id node_id, struct ckc_rate_request *request, uint32_t flags)
 {
+    int ret;
+
     if (request == NULL) {
-        return -EINVAL;
+        ret = -EINVAL;
+    } else {
+        ret = ckc_target_determine_rate(node_id, request, flags);
     }
 
-    return ckc_target_determine_rate(node_id, request, flags);
+    return ret;
 }
 
 /**
@@ -101,11 +105,15 @@ int ckc_set_rate(enum ckc_node_id node_id, int64_t rate, uint32_t flags)
  */
 int ckc_get_rate(enum ckc_node_id node_id, int64_t *rate)
 {
+    int ret;
+
     if (rate == NULL) {
-        return -EINVAL;
+        ret = -EINVAL;
+    } else {
+        ret = ckc_target_get_rate(node_id, rate);
     }
 
-    return ckc_target_get_rate(node_id, rate);
+    return ret;
 }
 
 /**
@@ -118,11 +126,15 @@ int ckc_get_rate(enum ckc_node_id node_id, int64_t *rate)
  */
 int ckc_parent_to_rate_flags(enum ckc_node_id node_id, enum ckc_node_id parent_id, uint32_t *flags)
 {
+    int ret;
+
     if (flags == NULL) {
-        return -EINVAL;
+        ret = -EINVAL;
+    } else {
+        ret = ckc_target_parent_to_rate_flags(node_id, parent_id, flags);
     }
 
-    return ckc_target_parent_to_rate_flags(node_id, parent_id, flags);
+    return ret;
 }
 
 /**
@@ -146,11 +158,15 @@ int ckc_set_parent(enum ckc_node_id node_id, enum ckc_node_id parent_id)
  */
 int ckc_get_parent(enum ckc_node_id node_id, enum ckc_node_id *parent_id)
 {
+    int ret;
+
     if (parent_id == NULL) {
-        return -EINVAL;
+        ret = -EINVAL;
+    } else {
+        ret = ckc_target_get_parent(node_id, parent_id);
     }
 
-    return ckc_target_get_parent(node_id, parent_id);
+    return ret;
 }
 
 /**
@@ -165,11 +181,15 @@ int ckc_get_parent(enum ckc_node_id node_id, enum ckc_node_id *parent_id)
 int ckc_get_possible_parents(enum ckc_node_id node_id, enum ckc_node_id *parent_ids,
                              uint16_t max_parents, uint16_t *num_parents)
 {
+    int ret;
+
     if ((parent_ids == NULL) || (num_parents == NULL)) {
-        return -EINVAL;
+        ret = -EINVAL;
+    } else {
+        ret = ckc_target_get_possible_parents(node_id, parent_ids, max_parents, num_parents);
     }
 
-    return ckc_target_get_possible_parents(node_id, parent_ids, max_parents, num_parents);
+    return ret;
 }
 
 /**
@@ -193,11 +213,15 @@ int ckc_set_enable(enum ckc_node_id node_id, bool enable)
  */
 int ckc_get_enable(enum ckc_node_id node_id, bool *enable)
 {
+    int ret;
+
     if (enable == NULL) {
-        return -EINVAL;
+        ret = -EINVAL;
+    } else {
+        ret = ckc_target_get_enable(node_id, enable);
     }
 
-    return ckc_target_get_enable(node_id, enable);
+    return ret;
 }
 
 /**
@@ -236,15 +260,17 @@ const char *ckc_get_name(enum ckc_node_id node_id)
 int ckc_pll_set_config(enum ckc_node_id node_id, const union ckc_pll_config *config)
 {
     const struct ckc_clock *clk = ckc_clock_get_typed(node_id, CKC_CLK_TYPE_PLL);
+    int ret;
 
     if (config == NULL) {
-        return -EINVAL;
-    }
-    if (clk == NULL) {
-        return -ENOENT;
+        ret = -EINVAL;
+    } else if (clk == NULL) {
+        ret = -ENOENT;
+    } else {
+        ret = ckc_pll_clk_set_config(clk, config);
     }
 
-    return ckc_pll_clk_set_config(clk, config);
+    return ret;
 }
 
 /**
@@ -257,17 +283,17 @@ int ckc_pll_set_config(enum ckc_node_id node_id, const union ckc_pll_config *con
 int ckc_pll_get_config(enum ckc_node_id node_id, union ckc_pll_config *config)
 {
     const struct ckc_clock *clk = ckc_clock_get_typed(node_id, CKC_CLK_TYPE_PLL);
+    int ret = 0;
 
     if (config == NULL) {
-        return -EINVAL;
-    }
-    if (clk == NULL) {
-        return -ENOENT;
+        ret = -EINVAL;
+    } else if (clk == NULL) {
+        ret = -ENOENT;
+    } else {
+        ckc_pll_clk_get_config(clk, config);
     }
 
-    ckc_pll_clk_get_config(clk, config);
-
-    return 0;
+    return ret;
 }
 
 /**
@@ -298,12 +324,17 @@ int ckc_pll_get_min_rate(enum ckc_node_id node_id, int64_t *min_rate)
 {
     const struct ckc_clock *clk = ckc_clock_get_typed(node_id, CKC_CLK_TYPE_PLL);
     int64_t max_rate;
+    int ret;
 
     if (min_rate == NULL) {
-        return -EINVAL;
+        ret = -EINVAL;
+    } else if (clk == NULL) {
+        ret = -ENOENT;
+    } else {
+        ret = ckc_pll_clk_get_rate_range(clk, min_rate, &max_rate);
     }
 
-    return (clk != NULL) ? ckc_pll_clk_get_rate_range(clk, min_rate, &max_rate) : -ENOENT;
+    return ret;
 }
 
 /**
@@ -317,12 +348,17 @@ int ckc_pll_get_max_rate(enum ckc_node_id node_id, int64_t *max_rate)
 {
     const struct ckc_clock *clk = ckc_clock_get_typed(node_id, CKC_CLK_TYPE_PLL);
     int64_t min_rate;
+    int ret;
 
     if (max_rate == NULL) {
-        return -EINVAL;
+        ret = -EINVAL;
+    } else if (clk == NULL) {
+        ret = -ENOENT;
+    } else {
+        ret = ckc_pll_clk_get_rate_range(clk, &min_rate, max_rate);
     }
 
-    return (clk != NULL) ? ckc_pll_clk_get_rate_range(clk, &min_rate, max_rate) : -ENOENT;
+    return ret;
 }
 
 /**
@@ -346,11 +382,15 @@ int ckc_mux_set_value(enum ckc_node_id node_id, uint32_t value)
  */
 int ckc_mux_get_value(enum ckc_node_id node_id, uint32_t *value)
 {
+    int ret;
+
     if (value == NULL) {
-        return -EINVAL;
+        ret = -EINVAL;
+    } else {
+        ret = ckc_target_mux_get_value(node_id, value);
     }
 
-    return ckc_target_mux_get_value(node_id, value);
+    return ret;
 }
 
 /**
@@ -374,11 +414,15 @@ int ckc_div_set_value(enum ckc_node_id node_id, uint32_t value)
  */
 int ckc_div_get_value(enum ckc_node_id node_id, uint32_t *value)
 {
+    int ret;
+
     if (value == NULL) {
-        return -EINVAL;
+        ret = -EINVAL;
+    } else {
+        ret = ckc_target_div_get_value(node_id, value);
     }
 
-    return ckc_target_div_get_value(node_id, value);
+    return ret;
 }
 
 /**
@@ -402,9 +446,13 @@ int ckc_gate_set_enable(enum ckc_node_id node_id, bool enable)
  */
 int ckc_gate_get_enable(enum ckc_node_id node_id, bool *enable)
 {
+    int ret;
+
     if (enable == NULL) {
-        return -EINVAL;
+        ret = -EINVAL;
+    } else {
+        ret = ckc_target_gate_get_enable(node_id, enable);
     }
 
-    return ckc_target_gate_get_enable(node_id, enable);
+    return ret;
 }

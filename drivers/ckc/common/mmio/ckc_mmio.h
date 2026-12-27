@@ -76,20 +76,22 @@ static inline uint32_t ckc_mmio_read32(uintptr_t addr)
 /* With CONFIG_MMIO_READBACK, -EIO tells that a bit of verify_mask does not read back as written. */
 static inline int ckc_mmio_write32(uintptr_t addr, uint32_t val, uint32_t verify_mask)
 {
+    int ret = 0;
+
     ckc_mmio_fence();
     ckc_mmio_bus_write32(addr, val);
 
 #ifdef CONFIG_MMIO_READBACK
     if (verify_mask != 0U) {
         if (((ckc_mmio_read32(addr) ^ val) & verify_mask) != 0U) {
-            return -EIO;
+            ret = -EIO;
         }
     }
 #else
     (void)verify_mask;
 #endif
 
-    return 0;
+    return ret;
 }
 
 #endif /* CKC_MMIO_H */

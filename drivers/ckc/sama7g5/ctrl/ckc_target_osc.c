@@ -65,59 +65,62 @@ bool ckc_clock_is_osc(const struct ckc_clock *clk)
 int64_t ckc_osc_get_rate(const struct ckc_clock *clk)
 {
     int64_t ratio;
+    int64_t rate;
     uint32_t reg;
 
     if (ckc_clock_get_type(clk) == CKC_CLK_TYPE_EXTERNAL) {
-        return ckc_clock_get_external_rate(clk);
+        rate = ckc_clock_get_external_rate(clk);
+    } else if (ckc_clock_get_type(clk) == CKC_CLK_TYPE_FIXED) {
+        rate = (int64_t)clk->src.fixed_rate;
+    } else {
+        reg = ckc_mmio_read32(ckc_clock_get_addr(clk));
+        ratio = (int64_t)ckc_field_get(PMC_CPU_RATIO_RATIO, reg) + 1;
+        rate = (ckc_clock_get_source_rate(clk, 0U) * ratio) / CKC_CPU_RATIO_MAX;
     }
-    if (ckc_clock_get_type(clk) == CKC_CLK_TYPE_FIXED) {
-        return (int64_t)clk->src.fixed_rate;
-    }
 
-    reg = ckc_mmio_read32(ckc_clock_get_addr(clk));
-
-    ratio = (int64_t)ckc_field_get(PMC_CPU_RATIO_RATIO, reg) + 1;
-
-    return (ckc_clock_get_source_rate(clk, 0U) * ratio) / CKC_CPU_RATIO_MAX;
+    return rate;
 }
 
 /* Highest n that does not make the CPU faster than rate, and the rate with it */
 static int ckc_cpu_find_ratio(const struct ckc_clock *clk, int64_t *rate, uint32_t *ratio)
 {
     int64_t src_rate = ckc_clock_get_source_rate(clk, 0U);
-    int64_t n = CKC_CPU_RATIO_MAX;
+    int ret = -EPERM;
+    int64_t n = 0;
 
-    if ((src_rate == 0) || (*rate <= 0)) {
-        return -EPERM;
+    if ((src_rate != 0) && (*rate > 0)) {
+        n = (*rate < src_rate) ? ((((*rate + 1) * CKC_CPU_RATIO_MAX) - 1) / src_rate)
+                               : CKC_CPU_RATIO_MAX;
     }
-    if (*rate < src_rate) {
-        n = (((*rate + 1) * CKC_CPU_RATIO_MAX) - 1) / src_rate;
+    if (n != 0) {
+        *rate = (src_rate * n) / CKC_CPU_RATIO_MAX;
+        *ratio = (uint32_t)n;
+        ret = 0;
     }
-    if (n == 0) {
-        return -EPERM;
-    }
-    *rate = (src_rate * n) / CKC_CPU_RATIO_MAX;
-    *ratio = (uint32_t)n;
 
-    return 0;
+    return ret;
 }
 
 int ckc_osc_round_rate(const struct ckc_clock *clk, int64_t *rate)
 {
     uint32_t ratio;
+    bool valid;
+    int ret;
 
     if (ckc_clock_get_type(clk) == CKC_CLK_TYPE_RATIO) {
-        return ckc_cpu_find_ratio(clk, rate, &ratio);
-    }
-    if (ckc_clock_get_type(clk) != CKC_CLK_TYPE_EXTERNAL) {
-        return -ENOENT;
+        ret = ckc_cpu_find_ratio(clk, rate, &ratio);
+    } else if (ckc_clock_get_type(clk) == CKC_CLK_TYPE_EXTERNAL) {
+        valid = (*rate == 0) || ((*rate >= CKC_MAIN_XTAL_MIN) && (*rate <= CKC_MAIN_XTAL_MAX));
+        if (valid) {
+            ret = 0;
+        } else {
+            ret = -ERANGE;
+        }
+    } else {
+        ret = -ENOENT;
     }
 
-    if (*rate == 0) {
-        return 0;
-    }
-
-    return ((*rate < CKC_MAIN_XTAL_MIN) || (*rate > CKC_MAIN_XTAL_MAX)) ? -ERANGE : 0;
+    return ret;
 }
 
 int ckc_osc_set_rate(const struct ckc_clock *clk, int64_t rate)
@@ -128,15 +131,14 @@ int ckc_osc_set_rate(const struct ckc_clock *clk, int64_t rate)
 
     if (ckc_clock_get_type(clk) == CKC_CLK_TYPE_RATIO) {
         ret = ckc_cpu_find_ratio(clk, &new_rate, &ratio);
-        if (ret != 0) {
-            return ret;
+        if (ret == 0) {
+            ret = ckc_reg_set_field(ckc_clock_get_addr(clk), PMC_CPU_RATIO_RATIO, ratio - 1U, 0U);
         }
-        return ckc_reg_set_field(ckc_clock_get_addr(clk), PMC_CPU_RATIO_RATIO, ratio - 1U, 0U);
-    }
-
-    ret = ckc_osc_round_rate(clk, &new_rate);
-    if (ret == 0) {
-        ckc_clock_set_external_rate(clk, new_rate);
+    } else {
+        ret = ckc_osc_round_rate(clk, &new_rate);
+        if (ret == 0) {
+            ckc_clock_set_external_rate(clk, new_rate);
+        }
     }
 
     return ret;
@@ -150,17 +152,28 @@ static int ckc_osc_set_main_xtal(bool enable)
         ret = ckc_osc_modify_mor(CKGR_MOR_MOSCXTST,
                                  CKGR_MOR_MOSCXTEN |
                                      ckc_field_prep(CKGR_MOR_MOSCXTST, CKC_MAIN_XTAL_START));
-        if (ret != 0) {
-            return ret;
+        if (ret == 0) {
+            ckc_delay_us(CKC_MAIN_XTAL_START_US);
+            ret = ckc_osc_wait_status(PMC_SR_MOSCXTS);
         }
-        ckc_delay_us(CKC_MAIN_XTAL_START_US);
-        return ckc_osc_wait_status(PMC_SR_MOSCXTS);
+    } else {
+        /* the failure detector has to be off before the crystal */
+        ret = ckc_osc_modify_mor(CKGR_MOR_CFDEN, 0U);
+        if (ret == 0) {
+            ret = ckc_osc_modify_mor(CKGR_MOR_MOSCXTEN, 0U);
+        }
     }
 
-    /* the failure detector has to be off before the crystal */
-    ret = ckc_osc_modify_mor(CKGR_MOR_CFDEN, 0U);
+    return ret;
+}
 
-    return (ret != 0) ? ret : ckc_osc_modify_mor(CKGR_MOR_MOSCXTEN, 0U);
+static int ckc_osc_set_main_rc(bool enable)
+{
+    int ret;
+
+    ret = ckc_osc_modify_mor(enable ? 0U : CKGR_MOR_MOSCRCEN, enable ? CKGR_MOR_MOSCRCEN : 0U);
+
+    return ((ret != 0) || !enable) ? ret : ckc_osc_wait_status(PMC_SR_MOSCRCS);
 }
 
 int ckc_osc_set_enable(const struct ckc_clock *clk, bool enable)
@@ -168,18 +181,16 @@ int ckc_osc_set_enable(const struct ckc_clock *clk, bool enable)
     int ret;
 
     if ((clk != ckc_clock_get(CKC_MAIN_XTAL)) && (clk != ckc_clock_get(CKC_MAIN_RC))) {
-        return -ENOENT;
-    }
-    if (enable == ckc_osc_get_enable(clk)) {
-        return 0;
-    }
-    if (clk == ckc_clock_get(CKC_MAIN_XTAL)) {
-        return ckc_osc_set_main_xtal(enable);
+        ret = -ENOENT;
+    } else if (enable == ckc_osc_get_enable(clk)) {
+        ret = 0;
+    } else if (clk == ckc_clock_get(CKC_MAIN_XTAL)) {
+        ret = ckc_osc_set_main_xtal(enable);
+    } else {
+        ret = ckc_osc_set_main_rc(enable);
     }
 
-    ret = ckc_osc_modify_mor(enable ? 0U : CKGR_MOR_MOSCRCEN, enable ? CKGR_MOR_MOSCRCEN : 0U);
-
-    return ((ret != 0) || !enable) ? ret : ckc_osc_wait_status(PMC_SR_MOSCRCS);
+    return ret;
 }
 
 /* TD_SLCK has a register of its own, MAINCK is a field of the main oscillators. */
@@ -191,14 +202,17 @@ static bool ckc_osc_is_slow_mux(const struct ckc_clock *clk)
 /* The 32.768 kHz oscillator starts with the backup supply; it reports on. */
 bool ckc_osc_get_enable(const struct ckc_clock *clk)
 {
+    bool enable = true;
+
     if (clk == ckc_clock_get(CKC_MAIN_XTAL)) {
-        return (ckc_mmio_read32(ckc_osc_get_mor_addr()) & CKGR_MOR_MOSCXTEN) != 0U;
-    }
-    if (clk == ckc_clock_get(CKC_MAIN_RC)) {
-        return (ckc_mmio_read32(ckc_osc_get_mor_addr()) & CKGR_MOR_MOSCRCEN) != 0U;
+        enable = (ckc_mmio_read32(ckc_osc_get_mor_addr()) & CKGR_MOR_MOSCXTEN) != 0U;
+    } else if (clk == ckc_clock_get(CKC_MAIN_RC)) {
+        enable = (ckc_mmio_read32(ckc_osc_get_mor_addr()) & CKGR_MOR_MOSCRCEN) != 0U;
+    } else {
+        /* always on */
     }
 
-    return true;
+    return enable;
 }
 
 int ckc_osc_set_select(const struct ckc_clock *clk, uint32_t sel)
@@ -210,13 +224,15 @@ int ckc_osc_set_select(const struct ckc_clock *clk, uint32_t sel)
         if (ret == 0) {
             ckc_delay_us(CKC_TD_SLCK_SETTLE_US);
         }
-        return ret;
+    } else {
+        ret = ckc_osc_modify_mor((sel != 0U) ? 0U : CKGR_MOR_MOSCSEL,
+                                 (sel != 0U) ? CKGR_MOR_MOSCSEL : 0U);
+        if (ret == 0) {
+            ret = ckc_osc_wait_status(PMC_SR_MOSCSELS);
+        }
     }
 
-    ret = ckc_osc_modify_mor((sel != 0U) ? 0U : CKGR_MOR_MOSCSEL,
-                             (sel != 0U) ? CKGR_MOR_MOSCSEL : 0U);
-
-    return (ret != 0) ? ret : ckc_osc_wait_status(PMC_SR_MOSCSELS);
+    return ret;
 }
 
 uint32_t ckc_osc_get_select(const struct ckc_clock *clk)

@@ -27,11 +27,13 @@ const struct ckc_clock *ckc_clock_get_typed(enum ckc_node_id node_id, enum ckc_c
  */
 enum ckc_node_id ckc_clock_get_parent(const struct ckc_clock *clk, uint32_t sel)
 {
-    if (sel >= clk->num_parents) {
-        return CKC_INVALID_NODE_ID;
+    enum ckc_node_id parent_id = CKC_INVALID_NODE_ID;
+
+    if (sel < clk->num_parents) {
+        parent_id = (clk->num_parents == 1U) ? clk->src.parent_id : clk->src.parents[sel];
     }
 
-    return (clk->num_parents == 1U) ? clk->src.parent_id : clk->src.parents[sel];
+    return parent_id;
 }
 
 /**
@@ -44,20 +46,20 @@ enum ckc_node_id ckc_clock_get_parent(const struct ckc_clock *clk, uint32_t sel)
  */
 int ckc_clock_find_parent(const struct ckc_clock *clk, enum ckc_node_id parent_id, uint32_t *sel)
 {
+    int ret = -ENODEV;
     uint32_t i;
 
-    if (parent_id == CKC_INVALID_NODE_ID) {
-        return -ENODEV;
-    }
-
-    for (i = 0U; i < clk->num_parents; i++) {
-        if (ckc_clock_get_parent(clk, i) == parent_id) {
-            *sel = i;
-            return 0;
+    if (parent_id != CKC_INVALID_NODE_ID) {
+        for (i = 0U; i < clk->num_parents; i++) {
+            if (ckc_clock_get_parent(clk, i) == parent_id) {
+                *sel = i;
+                ret = 0;
+                break;
+            }
         }
     }
 
-    return -ENODEV;
+    return ret;
 }
 
 uintptr_t ckc_clock_get_addr(const struct ckc_clock *clk)

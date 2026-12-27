@@ -45,6 +45,8 @@ static inline uint32_t rst_mmio_read32(uintptr_t addr)
 /* With CONFIG_MMIO_READBACK, -EIO tells that a bit of verify_mask does not read back as written. */
 static inline int rst_mmio_write32(uintptr_t addr, uint32_t val, uint32_t verify_mask)
 {
+    int ret = 0;
+
     rst_mmio_fence();
 #if defined(__aarch64__)
     __asm__ volatile("str %w0, [%1]" : : "r"(val), "r"(addr));
@@ -57,14 +59,14 @@ static inline int rst_mmio_write32(uintptr_t addr, uint32_t val, uint32_t verify
 #ifdef CONFIG_MMIO_READBACK
     if (verify_mask != 0U) {
         if (((rst_mmio_read32(addr) ^ val) & verify_mask) != 0U) {
-            return -EIO;
+            ret = -EIO;
         }
     }
 #else
     (void)verify_mask;
 #endif
 
-    return 0;
+    return ret;
 }
 
 #endif /* RST_MMIO_H */
