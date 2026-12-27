@@ -39,7 +39,7 @@
 #define CLK_SIM_MAX_WRITES_STACK  64U
 
 #define SPREAD_FREQ_DEFAULT 30000U /* Hz */
-#define LOCK_DEFAULT_US     1000U  /* ratio or reference clock unknown */
+#define LOCK_DEFAULT_US     1000U  /* lock time, ratio or reference clock unknown */
 #define SWITCH_US           1U     /* settle time of anything but a PLL */
 
 /* Problems of this driver, beyond the common ones of clk_sim.h. */
@@ -773,6 +773,9 @@ static int32_t sim_get_settle_time(uint32_t node_id, uint32_t *out_us)
 
     *out_us = format->lock_us;
     if (format->lock_cycles == 0) {
+        if (format->lock_us == 0) {
+            *out_us = LOCK_DEFAULT_US;
+        }
         return CLK_SIM_OK;
     }
 

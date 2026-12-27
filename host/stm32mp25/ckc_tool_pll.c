@@ -58,7 +58,7 @@ static int ckc_fracpll_set_spread(union ckc_pll_config *config, int64_t ref_rate
     return 0;
 }
 
-/* The manual gives no lock time. */
+/* The manual gives no lock time: clk_sim takes its default. */
 const struct ckc_tool_pll_format ckc_host_pll_formats[] = {
     [CKC_PLL_ID_FRACPLL] = {
         .fields = ckc_fracpll_fields,
