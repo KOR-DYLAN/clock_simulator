@@ -126,6 +126,8 @@ make misra                 # drivers/의 MISRA C 검사
 make lib                   # 모든 칩의 공유 라이브러리: build/lib/dist
 ```
 
+공유 라이브러리에는 내부 함수 이름(심볼)을 남기지 않습니다. 디버깅할 때는 `BUILD_TYPE=Debug`나 `RelWithDebInfo`로 빌드합니다.
+
 `make help`가 나머지 변수를 보여 줍니다.
 
 ### Windows: LLVM(clang) 또는 MSVC + Windows SDK
