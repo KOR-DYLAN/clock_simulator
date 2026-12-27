@@ -3,6 +3,7 @@
 # The directories of drivers/ckc/ beside common/, in upper case
 CHIPS       := $(shell ls -d drivers/ckc/*/include 2>/dev/null | cut -d/ -f3 | tr a-z A-Z)
 TARGET      ?= $(firstword $(CHIPS))
+override TARGET := $(shell echo $(TARGET) | tr a-z A-Z)
 BUILD       ?= build/$(TARGET)
 BUILD_TYPE  ?= MinSizeRel
 TOOL        ?= sample

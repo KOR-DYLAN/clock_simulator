@@ -42,7 +42,7 @@
 쓰지 않는 보드 빌드에서도 이때는 공통 파일을 빼야 합니다. `host/`에도 같은 규칙을 적용합니다.
 
 칩셋을 추가할 때는 다음 디렉터리를 소문자 이름으로 만듭니다. 빌드는 이 디렉터리를 보고 칩셋을
-찾으며, `CLOCK_TARGET`에는 대문자 이름을 씁니다.
+찾으며, `CLOCK_TARGET`에는 그 이름을 대소문자 구분 없이 씁니다.
 
 ```
 drivers/ckc/<칩셋>  drivers/rst/<칩셋>  host/<칩셋>  tools/ckc-summary/examples/<칩셋>
@@ -150,7 +150,7 @@ Linux에서 MinGW-w64로 DLL을 만들려면 `scripts/build-lib.sh --windows`를
 
 | 옵션 | 기본값 | 의미 |
 | --- | --- | --- |
-| `CLOCK_TARGET` | 없음 | `drivers/ckc/` 아래 칩셋의 대문자 이름 (필수) |
+| `CLOCK_TARGET` | 없음 | `drivers/ckc/` 아래 칩셋의 이름 (필수, 대소문자 구분 없음) |
 | `CLOCK_SIMULATION` | ON | 레지스터를 RAM에 둠. OFF이면 실제 버스 주소를 사용 |
 | `CLOCK_TOOLS` | ON | 도구 API와 `ckc-*` 도구 |
 | `CLOCK_SHARED_LIB` | OFF | 공유 라이브러리 `clk_sim_<칩>` |
