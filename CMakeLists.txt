@@ -1,0 +1,70 @@
+# SPDX-License-Identifier: BSD-3-Clause
+
+cmake_minimum_required(VERSION 3.20)
+
+include(${CMAKE_CURRENT_LIST_DIR}/options.cmake)
+
+project(clock-simulator VERSION 1.0.0 LANGUAGES C)
+
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+set(CMAKE_C_STANDARD 99)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+set(CMAKE_C_EXTENSIONS OFF)
+
+# GCC, or Clang with its GNU command line. On Windows that is clang.exe with the Windows SDK;
+# neither cl.exe nor clang-cl.exe knows the flags and the inline assembler used here.
+if(NOT CMAKE_C_COMPILER_ID MATCHES "^(GNU|Clang|AppleClang)$" OR CMAKE_C_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
+    message(FATAL_ERROR "Use GCC or Clang (on Windows: -G Ninja -DCMAKE_C_COMPILER=clang), not ${CMAKE_C_COMPILER}")
+endif()
+
+if(WIN32 AND NOT MINGW)
+    # The Windows SDK marks the functions of the C standard library as deprecated.
+    add_compile_definitions(_CRT_SECURE_NO_WARNINGS)
+endif()
+
+add_compile_options(
+    -Wall
+    -Wextra
+    -Wpedantic
+    -Wcast-align
+    -Wcast-qual
+    -Wconversion
+    -Wdeclaration-after-statement
+    -Wformat=2
+    -Wmissing-prototypes
+    -Wold-style-definition
+    -Wpointer-arith
+    -Wredundant-decls
+    -Wshadow
+    -Wsign-conversion
+    -Wstrict-prototypes
+    -Wundef
+    -Wvla
+    -Wwrite-strings
+)
+
+if(CLOCK_STACK_USAGE)
+    add_compile_options(-fstack-usage)
+endif()
+
+if(CLOCK_SANITIZE_ADDRESS)
+    add_compile_options(-fsanitize=address -fno-omit-frame-pointer)
+    add_link_options(-fsanitize=address)
+endif()
+
+if(CLOCK_SHARED_LIB)
+    set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+endif()
+
+message(STATUS "CLOCK_TARGET=${CLOCK_TARGET}")
+
+add_subdirectory(drivers)
+add_subdirectory(host)
+if(CLOCK_SHARED_LIB)
+    add_subdirectory(clk_sim)
+endif()
+add_subdirectory(tools)
+if(CLOCK_TESTS)
+    enable_testing()
+    add_subdirectory(tests)
+endif()
