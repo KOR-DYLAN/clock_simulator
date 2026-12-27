@@ -17,7 +17,7 @@
 | `clk_sim/` | 외부 프로그램용 공유 라이브러리(C ABI, `clk_sim.h`) | | O |
 | `tools/` | `ckc-clkcfg`, `ckc-summary`, `sample` | | O |
 | `tests/` | 시뮬레이션에서 실행하는 회귀 테스트 | | O |
-| `spec/` | 데이터 시트에서 옮긴 칩셋별 클록·리셋 정보(YAML) | | |
+| `spec/` | 데이터 시트에서 옮긴 칩셋별 클록·리셋 정보와 MISRA C 규칙(YAML) | | |
 
 보드 빌드에는 `include/`와 `drivers/`만 필요합니다. PC에서만 쓰는 코드는 `drivers/`에 넣지 않습니다.
 
@@ -121,6 +121,7 @@ STM32MP25처럼 클럭과 리셋 비트가 같은 레지스터에 있는 칩셋�
 make TARGET=<칩>           # 도구: build/<칩>/tools/<이름>/
 make run TARGET=<칩> TOOL=ckc-clkcfg ARGS="--node <노드>,48MHz"
 make test TARGET=<칩>      # 회귀 테스트 빌드와 실행
+make misra                 # drivers/의 MISRA C 검사
 make lib                   # 모든 칩의 공유 라이브러리: build/lib/dist
 ```
 
@@ -193,6 +194,23 @@ ckc-summary --data <설정>.json                    # 설정을 적용한 클록
 `tests/<칩셋>/test_rst_samples.h`에 적은 노드는 레지스터 위치와 극성까지 확인합니다. 레지스터 블록을
 추가하면 이 표에도 노드를 하나 이상 추가해야 합니다. 리셋 해제에 시간이 걸리는 노드가 있는 칩셋은 같은
 파일에 `RST_SLOW_SAMPLE`을 정의해 해제 대기의 시간 초과도 확인합니다.
+
+## MISRA C
+
+`drivers/`와 `drivers/`가 쓰는 `include/`는 MISRA C:2012에 개정 1~4를 더한 규칙을 따릅니다. 규칙마다 분류, 검사
+방법, 예외를 `spec/misra/rules.yaml`에 적었습니다. 규칙 원문은 저작권이 있어 짧은 설명만 있습니다.
+
+`make misra`는 Cppcheck(`misra.py` 애드온)와 GCC, Clang의 경고를 규칙 번호로 모으고, 애드온이 느슨하게 보는
+규칙은 `scripts/misra.py`가 직접 검사합니다. 예외에 없는 위반이 하나라도 있으면 실패합니다.
+`make misra ARGS="-v sama7g5"`는 한 칩만 검사하면서 예외로 처리한 곳도 보여 줍니다. Cppcheck, GCC, PyYAML이
+필요하고 Clang은 있으면 씁니다.
+
+- 함수의 반환은 한 곳이어야 한다는 권고(15.5)는 적용하지 않습니다. 인자를 먼저 검사하고 바로 반환합니다.
+- 나머지 예외는 `deviations`에 규칙, 파일, 이유가 있습니다. 레지스터 접근과 배리어의 어셈블러, 상수 표의 열거형을
+  1바이트로 저장한 것 등입니다.
+- 무료 도구가 판정하지 못하는 규칙은 `check: review`로 표시했습니다. 코드를 바꾸면 읽어서 확인해야 합니다.
+
+이 검사는 자체 점검이며 MISRA 준수 인증이 아닙니다.
 
 ## 코딩 스타일
 

@@ -20,6 +20,7 @@ help:
 	@echo 'make [build]           build the drivers and tools for TARGET into BUILD'
 	@echo 'make run TOOL=<name>   build, then run sample, ckc-clkcfg or ckc-summary (ARGS=...)'
 	@echo 'make test              build and run the regression tests for TARGET'
+	@echo 'make misra             check drivers/ against spec/misra/rules.yaml'
 	@echo 'make lib               build the shared libraries of every chip into build/lib/dist'
 	@echo 'make clean             remove build/'
 	@echo ''
@@ -44,10 +45,13 @@ test:
 	$(CMAKE) --build build/test/$(TARGET) --parallel $(VERBOSE)
 	cd build/test/$(TARGET) && ctest --output-on-failure
 
+misra:
+	python3 scripts/misra.py $(ARGS)
+
 lib:
 	scripts/build-lib.sh --build-type $(BUILD_TYPE)
 
 clean:
 	rm -rf build
 
-.PHONY: all help config build run test lib clean
+.PHONY: all help config build run test misra lib clean

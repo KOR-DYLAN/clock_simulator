@@ -1,0 +1,410 @@
+# SPDX-License-Identifier: BSD-3-Clause
+#
+# MISRA C guidelines for drivers/: every one of them, how it is checked, and what is excepted.
+#
+# The numbers and categories are those of MISRA C:2012 with amendments 1 to 4, which is the same as
+# MISRA C:2023. The descriptions are short notes in our own words, not the text of MISRA; the text
+# is in the document that MISRA sells. "make misra" (scripts/misra.py) reads this file.
+
+standard:
+  edition: "MISRA C:2012, amendments 1 to 4 (MISRA C:2023)"
+  language: C99
+  scope: drivers/                    # include/ is checked as far as drivers/ uses it
+  target_int_bits: 32                # -EINVAL etc. are int; the drivers build for 32 and 64 bits
+
+# The tool: Cppcheck with its open source addon misra.py, plus the warnings of GCC and Clang for
+# rules the addon does not know. All of them are free to use for any code.
+tools:
+  selected:
+    cppcheck: "2.13 or newer; GPL-3.0. Its addon misra.py checks 143 rules of MISRA C:2012."
+    gcc: "warnings as errors; GPL-3.0"
+    clang: "warnings as errors; optional, Apache-2.0"
+  not_selected:
+    codeql: "good MISRA queries, but its terms allow the use for open source code only"
+    clang_tidy: "no MISRA checks; some of CERT and of its own"
+    cppcheck_premium: "checks all rules, but is not free"
+    pc_lint_and_others: "not free"
+
+# How a rule is checked.
+#
+#   misra       misra.py reports it
+#   cppcheck    these messages of Cppcheck itself
+#   gcc, clang  these warnings, as errors
+#   headers     only the headers of allowed_headers are included, so the functions, types and macros
+#               the rule is about are not there
+#   script      scripts/misra.py looks for it, where misra.py is less strict than the rule
+#   review      by reading; no free tool decides it
+#   absent      the language feature is not in C99
+allowed_headers: [errno.h, stdbool.h, stddef.h, stdint.h]
+
+directives:
+  "1.1":  {category: required, about: implementation-defined behaviour is known and written down, check: review, note: "see implementation"}
+  "2.1":  {category: required, about: everything compiles without an error, check: {gcc: [-Wall, -Wextra, -Wpedantic]}}
+  "3.1":  {category: required, about: code can be traced to a requirement, check: review, note: "spec/<chip>/*.yaml holds the facts of the data sheets with their pages"}
+  "4.1":  {category: required, about: run-time failures are kept small, check: {cppcheck: [zerodiv, zerodivcond, integerOverflow, shiftTooManyBits, nullPointer], review: true}}
+  "4.2":  {category: advisory, about: assembler is documented, check: review}
+  "4.3":  {category: required, about: assembler is kept in functions of its own, check: review, note: "ckc_mmio.h and rst_mmio.h"}
+  "4.4":  {category: advisory, about: no code is commented out, check: review}
+  "4.5":  {category: advisory, about: names of one name space do not look alike, check: review}
+  "4.6":  {category: advisory, about: numeric types tell their size and sign, check: script, status: disapplied for int, see: status_int}
+  "4.7":  {category: required, about: a returned error is tested, check: {misra: "17.7", review: true}}
+  "4.8":  {category: advisory, about: a structure is hidden where nobody looks into it, check: review}
+  "4.9":  {category: advisory, about: a function is better than a function-like macro, check: review, see: constant_macros}
+  "4.10": {category: required, about: a header cannot be included twice, check: script}
+  "4.11": {category: required, about: arguments of library functions are valid, check: headers}
+  "4.12": {category: required, about: no dynamic memory, check: headers}
+  "4.13": {category: advisory, about: paired functions are called in the right order, check: review, note: "lock and unlock are in one function each"}
+  "4.14": {category: required, about: values from outside are checked, check: review, note: "ckc_core.c checks the arguments, ckc_target.c and the PLL files the ranges"}
+  "4.15": {category: required, about: floating point does not make infinities or NaN unnoticed, check: script, note: no floating point}
+  "5.1":  {category: required, about: threads do not race for data, check: review, note: "ckc_set_lock_ops() and rst_set_lock_ops()"}
+  "5.2":  {category: required, about: threads cannot lock each other out, check: review, note: "one lock, never nested"}
+  "5.3":  {category: required, about: no threads are made at run time, check: headers}
+
+rules:
+  # Language
+  "1.1":   {category: required, about: standard C within the limits of the compiler, check: {gcc: [-std=c99, -pedantic-errors]}}
+  "1.2":   {category: advisory, about: no language extensions, check: {gcc: [-pedantic-errors], review: true}, see: assembler}
+  "1.3":   {category: required, about: no undefined or critical unspecified behaviour, check: {cppcheck: [error], review: true}}
+  "1.4":   {category: required, about: none of the newer features C11 brought, check: misra}
+  "1.5":   {category: required, about: no obsolescent features, check: {gcc: [-Wold-style-definition, -Wstrict-prototypes]}}
+
+  # Unused code
+  "2.1":   {category: required, about: no code that cannot be reached, check: {clang: [-Wunreachable-code-aggressive], cppcheck: [unreachableCode, duplicateBreak]}}
+  "2.2":   {category: required, about: no code without an effect, check: {misra: true, cppcheck: [redundantAssignment, unreadVariable, redundantInitialization]}}
+  "2.3":   {category: advisory, about: no unused types, check: misra}
+  "2.4":   {category: advisory, about: no unused tags, check: misra}
+  "2.5":   {category: advisory, about: no unused macros, check: misra, see: register_map}
+  "2.6":   {category: advisory, about: no unused labels, check: {gcc: [-Wunused-label]}}
+  "2.7":   {category: advisory, about: no unused parameters, check: {misra: true, gcc: [-Wunused-parameter]}, note: "(void) marks one that only some chips need"}
+  "2.8":   {category: advisory, about: no unused objects, check: {gcc: [-Wunused-variable, -Wunused-const-variable], cppcheck: [unusedVariable]}}
+
+  # Comments, character sets
+  "3.1":   {category: required, about: no start of a comment in a comment, check: misra}
+  "3.2":   {category: required, about: no line splicing in a // comment, check: misra}
+  "4.1":   {category: required, about: octal and hexadecimal escapes are terminated, check: misra}
+  "4.2":   {category: advisory, about: no trigraphs, check: misra}
+
+  # Identifiers
+  "5.1":   {category: required, about: external names differ in their first 31 characters, check: misra}
+  "5.2":   {category: required, about: names of one scope differ in their first 63 characters, check: misra}
+  "5.3":   {category: required, about: no name hides one of an outer scope, check: {gcc: [-Wshadow]}}
+  "5.4":   {category: required, about: macro names are distinct, check: misra}
+  "5.5":   {category: required, about: a macro has no name of something else, check: misra}
+  "5.6":   {category: required, about: a typedef name is used once, check: misra}
+  "5.7":   {category: required, about: a tag is used once and is no other name either, check: {misra: true, script: true}}
+  "5.8":   {category: required, about: an external name is used once, check: misra}
+  "5.9":   {category: advisory, about: a static name is used once, check: misra}
+
+  # Types
+  "6.1":   {category: required, about: bit-fields have a suitable type, check: misra}
+  "6.2":   {category: required, about: a signed bit-field has more than one bit, check: misra}
+  "6.3":   {category: required, about: a bit-field is no member of a union, check: review}
+
+  # Constants
+  "7.1":   {category: required, about: no octal constants, check: misra}
+  "7.2":   {category: required, about: a constant of an unsigned type has the suffix U, check: misra}
+  "7.3":   {category: required, about: no lower case l as a suffix, check: misra}
+  "7.4":   {category: required, about: a string literal goes to a pointer to const only, check: {misra: true, gcc: [-Wwrite-strings]}}
+  "7.5":   {category: mandatory, about: arguments of the INTn_C macros are suitable, check: script}
+  "7.6":   {category: required, about: no INTn_C macros for the small types, check: script}
+
+  # Declarations
+  "8.1":   {category: required, about: types are written out, check: misra}
+  "8.2":   {category: required, about: prototypes name their parameters, check: misra}
+  "8.3":   {category: required, about: all declarations of one thing are the same, check: {gcc: [-Wredundant-decls], cppcheck: [funcArgNamesDifferent, funcArgOrderDifferent]}}
+  "8.4":   {category: required, about: an external definition sees its declaration, check: {misra: true, gcc: [-Wmissing-prototypes], clang: [-Wmissing-variable-declarations]}}
+  "8.5":   {category: required, about: one external declaration in one file, check: misra}
+  "8.6":   {category: required, about: exactly one external definition, check: misra}
+  "8.7":   {category: advisory, about: what one file uses alone is static, check: misra, see: host_use}
+  "8.8":   {category: required, about: static is repeated in every declaration, check: misra}
+  "8.9":   {category: advisory, about: an object that one function uses alone is in that function, check: misra}
+  "8.10":  {category: required, about: an inline function is static, check: misra}
+  "8.11":  {category: advisory, about: an external array declaration tells the size, check: misra}
+  "8.12":  {category: required, about: implicit enumeration values are unique, check: misra}
+  "8.13":  {category: advisory, about: a pointer points to const where possible, check: {cppcheck: [constParameterPointer, constVariablePointer, constParameter, constVariable, constPointer]}, see: shared_interface}
+  "8.14":  {category: required, about: no restrict, check: misra}
+  "8.15":  {category: required, about: all declarations tell the same alignment, check: absent}
+  "8.16":  {category: advisory, about: no alignment of zero, check: absent}
+  "8.17":  {category: advisory, about: one alignment specifier at most, check: absent}
+
+  # Initialization
+  "9.1":   {category: mandatory, about: nothing is read before it is set, check: {cppcheck: [uninitvar, legacyUninitvar, uninitStructMember, uninitdata], gcc: [-Wuninitialized, -Wmaybe-uninitialized]}}
+  "9.2":   {category: required, about: an initializer has the braces of its type, check: {misra: true, gcc: [-Wmissing-braces]}}
+  "9.3":   {category: required, about: an array is initialized completely, check: misra}
+  "9.4":   {category: required, about: nothing is initialized twice, check: {misra: true, gcc: [-Woverride-init]}}
+  "9.5":   {category: required, about: designated initializers need an array size, check: misra}
+  "9.6":   {category: required, about: chained designators are not mixed with plain values, check: review}
+  "9.7":   {category: mandatory, about: atomic objects are initialized, check: absent}
+
+  # Essential types
+  "10.1":  {category: required, about: operands have a suitable essential type, check: misra}
+  "10.2":  {category: required, about: characters are only added to or subtracted from, check: misra}
+  "10.3":  {category: required, about: no assignment to a narrower type or another category, check: {misra: true, gcc: [-Wconversion, -Wsign-conversion], clang: [-Wenum-conversion, -Wassign-enum]}}
+  "10.4":  {category: required, about: both operands have the same category, check: {misra: true, gcc: [-Wsign-compare, -Wenum-compare]}}
+  "10.5":  {category: advisory, about: a value is not cast to an unsuitable type, check: misra, see: stored_enums}
+  "10.6":  {category: required, about: a composite expression is not assigned to a wider type, check: misra}
+  "10.7":  {category: required, about: the other operand of a composite expression is not wider, check: misra}
+  "10.8":  {category: required, about: a composite expression is not cast to a wider type or another category, check: misra}
+
+  # Pointers
+  "11.1":  {category: required, about: function pointers are not converted, check: misra}
+  "11.2":  {category: required, about: pointers to incomplete types are not converted, check: misra}
+  "11.3":  {category: required, about: no cast between pointers to different objects, check: {misra: true, gcc: [-Wcast-align=strict]}}
+  "11.4":  {category: advisory, about: no conversion between a pointer and an integer, check: misra, see: register_access}
+  "11.5":  {category: advisory, about: no conversion from a pointer to void, check: misra}
+  "11.6":  {category: required, about: no cast between a pointer to void and an arithmetic type, check: misra}
+  "11.7":  {category: required, about: no cast between a pointer and another arithmetic type, check: misra}
+  "11.8":  {category: required, about: a cast does not take const or volatile away, check: {misra: true, gcc: [-Wcast-qual]}}
+  "11.9":  {category: required, about: NULL is the null pointer constant, check: {misra: true, clang: [-Wzero-as-null-pointer-constant]}}
+  "11.10": {category: required, about: _Atomic does not apply to void, check: absent}
+
+  # Expressions
+  "12.1":  {category: advisory, about: parentheses show the precedence, check: misra}
+  "12.2":  {category: required, about: a shift count is within the essential type of the left operand, check: {misra: true, gcc: [-Wshift-overflow=2, -Wshift-count-overflow]}}
+  "12.3":  {category: advisory, about: no comma operator, check: misra}
+  "12.4":  {category: advisory, about: unsigned constant expressions do not wrap, check: misra}
+  "12.5":  {category: mandatory, about: no sizeof of an array parameter, check: {gcc: [-Wsizeof-array-argument]}}
+  "12.6":  {category: required, about: members of atomic structures are not accessed, check: absent}
+
+  # Side effects
+  "13.1":  {category: required, about: initializer lists have no persistent side effects, check: misra}
+  "13.2":  {category: required, about: the value does not depend on the order of evaluation, check: {gcc: [-Wsequence-point], clang: [-Wunsequenced], review: true}}
+  "13.3":  {category: advisory, about: ++ and -- stand alone, check: misra}
+  "13.4":  {category: advisory, about: the result of an assignment is not used, check: misra}
+  "13.5":  {category: required, about: the right side of && and || has no persistent side effects, check: {misra: true, script: true}, note: "a register read counts as one"}
+  "13.6":  {category: required, about: sizeof has no side effects, check: misra}
+
+  # Control expressions
+  "14.1":  {category: required, about: no floating point loop counter, check: misra}
+  "14.2":  {category: required, about: a for loop is well formed, check: {misra: true, review: true}}
+  "14.3":  {category: required, about: a condition is not always the same, check: {cppcheck: [knownConditionTrueFalse, knownArgument], gcc: [-Wtautological-compare, -Wtype-limits]}}
+  "14.4":  {category: required, about: a condition is a Boolean, check: misra}
+
+  # Control flow
+  "15.1":  {category: advisory, about: no goto, check: misra}
+  "15.2":  {category: required, about: goto jumps forward, check: misra}
+  "15.3":  {category: required, about: goto jumps to its own or an enclosing block, check: misra}
+  "15.4":  {category: advisory, about: one break at most ends a loop, check: misra}
+  "15.5":  {category: advisory, about: a function has one exit at its end, check: misra, status: disapplied, see: early_return}
+  "15.6":  {category: required, about: bodies of loops and selections have braces, check: misra}
+  "15.7":  {category: required, about: if ... else if ends with else, check: misra}
+
+  # Switch
+  "16.1":  {category: required, about: a switch is well formed, check: misra}
+  "16.2":  {category: required, about: labels belong to the switch directly, check: misra}
+  "16.3":  {category: required, about: every clause ends with break, check: {misra: true, script: true}, note: "misra.py takes return as well, the rule does not"}
+  "16.4":  {category: required, about: every switch has a default, check: misra}
+  "16.5":  {category: required, about: default comes first or last, check: misra}
+  "16.6":  {category: required, about: a switch has two clauses at least, check: misra}
+  "16.7":  {category: required, about: a switch does not work on a Boolean, check: misra}
+
+  # Functions
+  "17.1":  {category: required, about: no variable arguments, check: headers}
+  "17.2":  {category: required, about: no recursion, check: misra}
+  "17.3":  {category: mandatory, about: no implicit declaration, check: {gcc: [-Wimplicit-function-declaration]}}
+  "17.4":  {category: mandatory, about: a function with a result returns one everywhere, check: {gcc: [-Wreturn-type], cppcheck: [missingReturn]}}
+  "17.5":  {category: required, about: an array argument has the size of the parameter, check: {gcc: [-Warray-parameter=2, -Wstringop-overflow]}}
+  "17.6":  {category: mandatory, about: no static in an array parameter, check: misra}
+  "17.7":  {category: required, about: a result is used or cast to void, check: misra}
+  "17.8":  {category: advisory, about: a parameter is not changed, check: misra}
+  "17.9":  {category: mandatory, about: a _Noreturn function does not return, check: absent}
+  "17.10": {category: required, about: a _Noreturn function returns void, check: absent}
+  "17.11": {category: advisory, about: a function that does not return is _Noreturn, check: absent}
+  "17.12": {category: advisory, about: a function name is called or has an &, check: review}
+  "17.13": {category: required, about: function types have no qualifiers, check: review}
+
+  # Pointers and arrays
+  "18.1":  {category: required, about: pointer arithmetic stays in the array, check: {cppcheck: [arrayIndexOutOfBounds, arrayIndexOutOfBoundsCond, pointerOutOfBounds, negativeIndex], gcc: [-Warray-bounds=2], review: true}}
+  "18.2":  {category: required, about: only pointers into one array are subtracted, check: {cppcheck: [subtractPointers]}}
+  "18.3":  {category: required, about: only pointers into one array are ordered, check: {cppcheck: [comparePointers]}}
+  "18.4":  {category: advisory, about: no + or - on a pointer, check: misra}
+  "18.5":  {category: advisory, about: two levels of pointers at most, check: misra}
+  "18.6":  {category: required, about: no address outlives its object, check: {cppcheck: [autoVariables, returnDanglingLifetime, danglingLifetime], gcc: [-Wreturn-local-addr]}}
+  "18.7":  {category: required, about: no flexible array members, check: misra}
+  "18.8":  {category: required, about: no variable length arrays, check: {misra: true, gcc: [-Wvla]}}
+  "18.9":  {category: required, about: an array in a temporary object does not become a pointer, check: review}
+  "18.10": {category: mandatory, about: no pointers to variable length arrays, check: {gcc: [-Wvla]}}
+
+  # Storage
+  "19.1":  {category: mandatory, about: an object is not copied onto a part of itself, check: {cppcheck: [overlappingWriteUnion, overlappingWriteFunction]}}
+  "19.2":  {category: advisory, about: no unions, check: misra, see: unions}
+
+  # Preprocessor
+  "20.1":  {category: advisory, about: only comments and directives before an include, check: misra}
+  "20.2":  {category: required, about: header names have no special characters, check: misra}
+  "20.3":  {category: required, about: include takes a file name, check: misra}
+  "20.4":  {category: required, about: a macro has no name of a keyword, check: misra}
+  "20.5":  {category: advisory, about: no undef, check: misra}
+  "20.6":  {category: required, about: a macro argument is no directive, check: {clang: [-Wembedded-directive]}}
+  "20.7":  {category: required, about: macro parameters are in parentheses, check: misra, see: list_macro}
+  "20.8":  {category: required, about: the condition of an if directive is 0 or 1, check: misra}
+  "20.9":  {category: required, about: names in an if directive are defined, check: {misra: true, gcc: [-Wundef]}}
+  "20.10": {category: advisory, about: "no # and ## operators", check: misra}
+  "20.11": {category: required, about: "## does not follow #", check: misra}
+  "20.12": {category: required, about: "an operand of # or ## is not used otherwise", check: misra}
+  "20.13": {category: required, about: "a line that starts with # is a directive", check: misra}
+  "20.14": {category: required, about: if and endif are in one file, check: misra}
+
+  # Standard library
+  "21.1":  {category: required, about: reserved names are neither defined nor undefined, check: misra}
+  "21.2":  {category: required, about: reserved names are not declared, check: misra}
+  "21.3":  {category: required, about: no malloc and free, check: headers}
+  "21.4":  {category: required, about: no setjmp.h, check: headers}
+  "21.5":  {category: required, about: no signal.h, check: headers}
+  "21.6":  {category: required, about: no input and output functions, check: headers}
+  "21.7":  {category: required, about: no atof and atoi, check: headers}
+  "21.8":  {category: required, about: no abort and exit, check: headers}
+  "21.9":  {category: required, about: no bsearch and qsort, check: headers}
+  "21.10": {category: required, about: no time functions, check: headers}
+  "21.11": {category: advisory, about: no tgmath.h, check: headers}
+  "21.12": {category: required, about: no floating point exceptions, check: headers}
+  "21.13": {category: mandatory, about: arguments of ctype.h are in range, check: headers}
+  "21.14": {category: required, about: memcmp does not compare strings, check: headers}
+  "21.15": {category: required, about: arguments of the mem functions fit each other, check: headers}
+  "21.16": {category: required, about: memcmp compares suitable types, check: headers}
+  "21.17": {category: mandatory, about: string functions stay in their buffers, check: headers}
+  "21.18": {category: mandatory, about: sizes for string.h are suitable, check: headers}
+  "21.19": {category: mandatory, about: results of getenv and the like are read only, check: headers}
+  "21.20": {category: mandatory, about: such a result is not used after the next call, check: headers}
+  "21.21": {category: required, about: no system, check: headers}
+  "21.22": {category: mandatory, about: arguments of tgmath.h are suitable, check: headers}
+  "21.23": {category: required, about: arguments of tgmath.h have one type, check: headers}
+  "21.24": {category: required, about: no rand, check: headers}
+  "21.25": {category: required, about: atomic operations are sequentially consistent, check: headers}
+  "21.26": {category: required, about: a mutex has the right type for a timed lock, check: headers}
+
+  # Resources
+  "22.1":  {category: required, about: what was allocated is released, check: headers}
+  "22.2":  {category: mandatory, about: only allocated memory is freed, check: headers}
+  "22.3":  {category: required, about: a file is not open for reading and writing twice, check: headers}
+  "22.4":  {category: mandatory, about: a file opened for reading is not written, check: headers}
+  "22.5":  {category: mandatory, about: a FILE object is not looked into, check: headers}
+  "22.6":  {category: mandatory, about: a closed file is not used, check: headers}
+  "22.7":  {category: required, about: EOF is compared with the plain result only, check: headers}
+  "22.8":  {category: required, about: errno is zero before a function that sets it, check: script, note: "the drivers use the codes of errno.h, never errno"}
+  "22.9":  {category: required, about: errno is tested after such a function, check: script}
+  "22.10": {category: required, about: errno is tested after such a function only, check: script}
+  "22.11": {category: required, about: a thread is joined or detached once, check: headers}
+  "22.12": {category: mandatory, about: thread objects are used by their functions only, check: headers}
+  "22.13": {category: required, about: thread objects have static storage, check: headers}
+  "22.14": {category: mandatory, about: thread objects are initialized, check: headers}
+  "22.15": {category: required, about: thread objects live as long as their threads, check: headers}
+  "22.16": {category: required, about: a locked mutex is unlocked, check: headers}
+  "22.17": {category: required, about: only the owner unlocks a mutex, check: headers}
+  "22.18": {category: required, about: a mutex is not locked twice, check: headers}
+  "22.19": {category: required, about: a condition variable has one mutex, check: headers}
+  "22.20": {category: mandatory, about: thread-specific storage is created before use, check: headers}
+
+  # Generic selection
+  "23.1":  {category: advisory, about: a generic selection is in a macro, check: absent}
+  "23.2":  {category: required, about: its unused operand has no side effects, check: absent}
+  "23.3":  {category: advisory, about: it has more than a default, check: absent}
+  "23.4":  {category: required, about: its types are suitable, check: absent}
+  "23.5":  {category: advisory, about: it does not hide a pointer conversion, check: absent}
+  "23.6":  {category: required, about: its operand has a suitable essential type, check: absent}
+  "23.7":  {category: advisory, about: its macro uses the operand once, check: absent}
+  "23.8":  {category: required, about: default comes first or last, check: absent}
+
+# Decisions of the compiler the drivers rely on (directive 1.1), the same for GCC and Clang
+implementation:
+  - "enum: a value of an enumeration that is stored in uint8_t fits; the tables are checked by -Wconversion"
+  - "integers have two's complement; no signed value is shifted"
+  - "bit-fields of type uint8_t and bool are packed into one byte"
+  - "a register address fits in uintptr_t and is converted to a pointer without a change"
+
+# Exceptions. The checker accepts a finding only when rule, file and code match one of these, and
+# tells which entries match nothing any more. code is a regular expression for the line, or, for a
+# name, the declaration. No required or mandatory rule has an exception for the code itself.
+disapplied:
+  "15.5":
+    id: early_return
+    reason: >
+      A function checks its arguments first and returns at once. With one exit, every check would add
+      a level of nesting or a status variable, which hides the normal path. MISRA C:2025 has taken the
+      rule out for this reason. Every function with a result returns one on all paths (17.4).
+
+deviations:
+  status_int:
+    rules: ["D4.6"]
+    files: ["*"]
+    code: '^(?!.*\b(unsigned|signed|long|short)\b).*\bint\b'
+    reason: >
+      int is the type of a status: 0 or a negative code of errno.h, whose values are int. All other
+      numbers have a type of stdint.h.
+
+  assembler:
+    rules: ["1.2"]
+    files: ["drivers/*/common/mmio/*_mmio.h"]
+    code: '__asm__'
+    reason: >
+      The barrier and the single access of a register need an instruction that C does not have. They
+      are in functions of their own.
+
+  register_access:
+    rules: ["11.4"]
+    files: ["drivers/*/common/mmio/*_mmio.h"]
+    code: 'volatile uint32_t \*\)addr'
+    reason: >
+      A register is at a fixed address. Only the read and the write function convert it, on CPUs
+      without an assembler version.
+
+  stored_enums:
+    rules: ["10.5"]
+    files: ["drivers/*/common/*/*"]
+    code: '\(enum (ckc_clk_type|ckc_sfr_block_id|rst_sfr_block_id)\)'
+    reason: >
+      The tables of constants keep an enumeration in one byte, which saves 6 bytes per node. The value
+      went into the table from the same enumeration. Each of the three is read back in one place.
+
+  unions:
+    rules: ["19.2"]
+    files: ["*"]
+    code: 'union ckc_pll_config|union \{|\} src;'
+    reason: >
+      A node has either parents or a rate, and a PLL has the settings of its model. The type of the
+      node tells which member is valid, and no member is read after another one was written. Separate
+      members would double the size of the table.
+
+  constant_macros:
+    rules: ["D4.9"]
+    files: ["*"]
+    code: '#define'
+    reason: >
+      Register fields and table entries are constant expressions, which a function call is not in C.
+
+  register_map:
+    rules: ["2.5"]
+    files: ["drivers/*/*/mmio/*_target_offset.h", "drivers/ckc/*/pll/*_spec.h"]
+    code: '#define [A-Z]'
+    reason: >
+      These headers are the map of the registers. The simulation in host/ uses them as well, and they
+      are easier to compare with the data sheet when they are complete.
+
+  host_use:
+    rules: ["8.7"]
+    files: ["drivers/ckc/common/ctrl/ckc_target.c"]
+    code: 'ckc_ctrl_can_divide'
+    reason: "host/ calls it as well, to choose the settings of its tools."
+
+  shared_interface:
+    rules: ["8.13"]
+    files: ["drivers/ckc/*/ctrl/ckc_target_osc.c"]
+    code: 'ckc_osc_round_rate'
+    reason: "ckc_osc.h has one prototype for all chips, and on some of them the function changes the rate."
+
+  list_macro:
+    rules: ["20.7"]
+    files: ["drivers/ckc/*/include/ckc_mmio_path.h"]
+    code: 'CKC_TARGET_MMIO_BASE_LIST\(E\)'
+    reason: "E is the name of a macro and not an expression, and a name cannot be in parentheses."
+
+# Findings that are wrong
+false_positives:
+  suffix:
+    rules: ["7.3"]
+    code: '^(?!.*\b\d\w*l\w*\b).*\b[A-Za-z_]\w*ll\b'
+    reason: "Cppcheck 2.23 takes a name such as pll for a number with the suffix l."
+  assembler_call:
+    rules: ["17.3"]
+    code: '__asm__'
+    reason: "Cppcheck 2.23 takes __asm__ for a function."
