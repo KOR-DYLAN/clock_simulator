@@ -1,0 +1,410 @@
+// SPDX-License-Identifier: BSD-3-Clause
+/* Public API: argument checks in front of the chip code. */
+
+#include "ckc_core.h"
+#include "ckc.h"
+#include "ckc_clock.h"
+#include "ckc_pll.h"
+#include "ckc_target.h"
+
+static void (*ckc_delay_us_hook)(uint32_t us);
+static const struct ckc_lock_ops *ckc_lock_ops;
+
+/**
+ * ckc_init() - Initialize the driver
+ *
+ * Call it once, before anything but ckc_set_delay_us_hook() and ckc_set_lock_ops().
+ */
+void ckc_init(void)
+{
+    ckc_target_init();
+}
+
+/**
+ * ckc_set_delay_us_hook() - Register the delay used for PLL lock and settle waits
+ * @hook: Waits for at least the given number of microseconds, or NULL for no wait
+ */
+void ckc_set_delay_us_hook(void (*hook)(uint32_t us))
+{
+    ckc_delay_us_hook = hook;
+}
+
+/**
+ * ckc_set_lock_ops() - Register the lock around register changes
+ * @ops: Lock functions, which must stay valid, or NULL for no lock
+ *
+ * Needed when several tasks, interrupts or cores call the driver. Do not change it while the driver
+ * is in use. Calls that change the same node or PLL must still not overlap.
+ */
+void ckc_set_lock_ops(const struct ckc_lock_ops *ops)
+{
+    ckc_lock_ops = ops;
+}
+
+void ckc_lock(void)
+{
+    if (ckc_lock_ops) {
+        ckc_lock_ops->lock();
+    }
+}
+
+void ckc_unlock(void)
+{
+    if (ckc_lock_ops) {
+        ckc_lock_ops->unlock();
+    }
+}
+
+void ckc_delay_us(uint32_t us)
+{
+    if (ckc_delay_us_hook) {
+        ckc_delay_us_hook(us);
+    }
+}
+
+/**
+ * ckc_determine_rate() - Find the rate a node can reach, without changing the hardware
+ * @node_id: Clock node
+ * @request: Requested rate in; best rate and parent out
+ * @flags: CKC_RATE_F_*
+ *
+ * Return: 0 or a negative error code.
+ */
+int ckc_determine_rate(enum ckc_node_id node_id, struct ckc_rate_request *request, uint32_t flags)
+{
+    if (!request) {
+        return -EINVAL;
+    }
+
+    return ckc_target_determine_rate(node_id, request, flags);
+}
+
+/**
+ * ckc_set_rate() - Set the rate of a node
+ * @node_id: Clock node; see ckc.h for a PLL that is in use
+ * @rate: Rate in Hz
+ * @flags: CKC_RATE_F_*
+ *
+ * Return: 0 or a negative error code.
+ */
+int ckc_set_rate(enum ckc_node_id node_id, int64_t rate, uint32_t flags)
+{
+    return ckc_target_set_rate(node_id, rate, flags);
+}
+
+/**
+ * ckc_get_rate() - Get the current rate of a node
+ * @node_id: Clock node
+ * @rate: Rate in Hz
+ *
+ * Return: 0 or a negative error code.
+ */
+int ckc_get_rate(enum ckc_node_id node_id, int64_t *rate)
+{
+    if (!rate) {
+        return -EINVAL;
+    }
+
+    return ckc_target_get_rate(node_id, rate);
+}
+
+/**
+ * ckc_parent_to_rate_flags() - Get the rate flags that select a parent
+ * @node_id: Clock node
+ * @parent_id: Parent node
+ * @flags: CKC_RATE_F_*; CKC_RATE_F_AUTO for a node without a source select
+ *
+ * Return: 0 or a negative error code.
+ */
+int ckc_parent_to_rate_flags(enum ckc_node_id node_id, enum ckc_node_id parent_id, uint32_t *flags)
+{
+    if (!flags) {
+        return -EINVAL;
+    }
+
+    return ckc_target_parent_to_rate_flags(node_id, parent_id, flags);
+}
+
+/**
+ * ckc_set_parent() - Select the parent of a node
+ * @node_id: Clock node
+ * @parent_id: New parent
+ *
+ * Return: 0 or a negative error code.
+ */
+int ckc_set_parent(enum ckc_node_id node_id, enum ckc_node_id parent_id)
+{
+    return ckc_target_set_parent(node_id, parent_id);
+}
+
+/**
+ * ckc_get_parent() - Get the current parent of a node
+ * @node_id: Clock node
+ * @parent_id: Current parent
+ *
+ * Return: 0 or a negative error code.
+ */
+int ckc_get_parent(enum ckc_node_id node_id, enum ckc_node_id *parent_id)
+{
+    if (!parent_id) {
+        return -EINVAL;
+    }
+
+    return ckc_target_get_parent(node_id, parent_id);
+}
+
+/**
+ * ckc_get_possible_parents() - List the parents a node can select
+ * @node_id: Clock node
+ * @parent_ids: Parents
+ * @max_parents: Number of entries in @parent_ids
+ * @num_parents: Number of entries written
+ *
+ * Return: 0, -ERANGE if @parent_ids is too short, or another negative error code.
+ */
+int ckc_get_possible_parents(enum ckc_node_id node_id, enum ckc_node_id *parent_ids,
+                             uint16_t max_parents, uint16_t *num_parents)
+{
+    if (!parent_ids || !num_parents) {
+        return -EINVAL;
+    }
+
+    return ckc_target_get_possible_parents(node_id, parent_ids, max_parents, num_parents);
+}
+
+/**
+ * ckc_set_enable() - Switch a node on or off
+ * @node_id: Clock node; see ckc.h for a PLL that is in use
+ * @enable: true to switch it on
+ *
+ * Return: 0 or a negative error code.
+ */
+int ckc_set_enable(enum ckc_node_id node_id, bool enable)
+{
+    return ckc_target_set_enable(node_id, enable);
+}
+
+/**
+ * ckc_get_enable() - Tell whether a node is on
+ * @node_id: Clock node
+ * @enable: true while the node is on
+ *
+ * Return: 0 or a negative error code.
+ */
+int ckc_get_enable(enum ckc_node_id node_id, bool *enable)
+{
+    if (!enable) {
+        return -EINVAL;
+    }
+
+    return ckc_target_get_enable(node_id, enable);
+}
+
+/**
+ * ckc_is_reserved_node() - Tell whether a node id stands for no clock
+ * @node_id: Clock node
+ *
+ * Return: true for a reserved register bit.
+ */
+bool ckc_is_reserved_node(enum ckc_node_id node_id)
+{
+    return ckc_target_is_reserved_node(node_id);
+}
+
+#ifdef CONFIG_NODE_NAMES
+/**
+ * ckc_get_name() - Get the name of a node
+ * @node_id: Clock node
+ *
+ * Return: Name, or NULL for an unknown node.
+ */
+const char *ckc_get_name(enum ckc_node_id node_id)
+{
+    const struct ckc_clock *clk = ckc_clock_get(node_id);
+
+    return clk ? clk->name : NULL;
+}
+#endif
+
+/**
+ * ckc_pll_set_config() - Program the dividers of a PLL
+ * @node_id: PLL node; see ckc.h for a PLL that is in use
+ * @config: Dividers
+ *
+ * Return: 0 or a negative error code.
+ */
+int ckc_pll_set_config(enum ckc_node_id node_id, const union ckc_pll_config *config)
+{
+    const struct ckc_clock *clk = ckc_clock_get_typed(node_id, CKC_CLK_TYPE_PLL);
+
+    if (!config) {
+        return -EINVAL;
+    }
+    if (!clk) {
+        return -ENOENT;
+    }
+
+    return ckc_pll_clk_set_config(clk, config);
+}
+
+/**
+ * ckc_pll_get_config() - Read the dividers of a PLL
+ * @node_id: PLL node
+ * @config: Dividers
+ *
+ * Return: 0 or a negative error code.
+ */
+int ckc_pll_get_config(enum ckc_node_id node_id, union ckc_pll_config *config)
+{
+    const struct ckc_clock *clk = ckc_clock_get_typed(node_id, CKC_CLK_TYPE_PLL);
+
+    if (!config) {
+        return -EINVAL;
+    }
+    if (!clk) {
+        return -ENOENT;
+    }
+
+    ckc_pll_clk_get_config(clk, config);
+
+    return 0;
+}
+
+/**
+ * ckc_pll_set_sscg() - Set the spread spectrum of a PLL
+ * @node_id: PLL node; see ckc.h for a PLL that is in use
+ * @mod_rate: Modulation rate in 0.001 %, cut to what the PLL can do; 0 turns the modulation off
+ * @sel_pf: Spread profile
+ *
+ * The driver picks a modulation frequency within the limits of the PLL.
+ *
+ * Return: 0 or a negative error code.
+ */
+int ckc_pll_set_sscg(enum ckc_node_id node_id, uint32_t mod_rate, uint32_t sel_pf)
+{
+    const struct ckc_clock *clk = ckc_clock_get_typed(node_id, CKC_CLK_TYPE_PLL);
+
+    return clk ? ckc_pll_clk_set_sscg(clk, mod_rate, sel_pf) : -ENOENT;
+}
+
+/**
+ * ckc_pll_get_min_rate() - Get the lowest output rate of a PLL
+ * @node_id: PLL node
+ * @min_rate: Rate in Hz
+ *
+ * Return: 0 or a negative error code.
+ */
+int ckc_pll_get_min_rate(enum ckc_node_id node_id, int64_t *min_rate)
+{
+    const struct ckc_clock *clk = ckc_clock_get_typed(node_id, CKC_CLK_TYPE_PLL);
+    int64_t max_rate;
+
+    if (!min_rate) {
+        return -EINVAL;
+    }
+
+    return clk ? ckc_pll_clk_get_rate_range(clk, min_rate, &max_rate) : -ENOENT;
+}
+
+/**
+ * ckc_pll_get_max_rate() - Get the highest output rate of a PLL
+ * @node_id: PLL node
+ * @max_rate: Rate in Hz
+ *
+ * Return: 0 or a negative error code.
+ */
+int ckc_pll_get_max_rate(enum ckc_node_id node_id, int64_t *max_rate)
+{
+    const struct ckc_clock *clk = ckc_clock_get_typed(node_id, CKC_CLK_TYPE_PLL);
+    int64_t min_rate;
+
+    if (!max_rate) {
+        return -EINVAL;
+    }
+
+    return clk ? ckc_pll_clk_get_rate_range(clk, &min_rate, max_rate) : -ENOENT;
+}
+
+/**
+ * ckc_mux_set_value() - Write the source select of a node
+ * @node_id: Clock node with a source select
+ * @value: Source select
+ *
+ * Return: 0 or a negative error code.
+ */
+int ckc_mux_set_value(enum ckc_node_id node_id, uint32_t value)
+{
+    return ckc_target_mux_set_value(node_id, value);
+}
+
+/**
+ * ckc_mux_get_value() - Read the source select of a node
+ * @node_id: Clock node with a source select
+ * @value: Source select
+ *
+ * Return: 0 or a negative error code.
+ */
+int ckc_mux_get_value(enum ckc_node_id node_id, uint32_t *value)
+{
+    if (!value) {
+        return -EINVAL;
+    }
+
+    return ckc_target_mux_get_value(node_id, value);
+}
+
+/**
+ * ckc_div_set_value() - Write the divider field of a node
+ * @node_id: Clock node with a divider
+ * @value: Divider field; the source is divided by @value + 1
+ *
+ * Return: 0 or a negative error code.
+ */
+int ckc_div_set_value(enum ckc_node_id node_id, uint32_t value)
+{
+    return ckc_target_div_set_value(node_id, value);
+}
+
+/**
+ * ckc_div_get_value() - Read the divider field of a node
+ * @node_id: Clock node with a divider
+ * @value: Divider field; the source is divided by @value + 1
+ *
+ * Return: 0 or a negative error code.
+ */
+int ckc_div_get_value(enum ckc_node_id node_id, uint32_t *value)
+{
+    if (!value) {
+        return -EINVAL;
+    }
+
+    return ckc_target_div_get_value(node_id, value);
+}
+
+/**
+ * ckc_gate_set_enable() - Open or close a clock gate
+ * @node_id: Gate node
+ * @enable: true to let the clock through
+ *
+ * Return: 0 or a negative error code.
+ */
+int ckc_gate_set_enable(enum ckc_node_id node_id, bool enable)
+{
+    return ckc_target_gate_set_enable(node_id, enable);
+}
+
+/**
+ * ckc_gate_get_enable() - Tell whether a clock gate is open
+ * @node_id: Gate node
+ * @enable: true while the clock passes
+ *
+ * Return: 0 or a negative error code.
+ */
+int ckc_gate_get_enable(enum ckc_node_id node_id, bool *enable)
+{
+    if (!enable) {
+        return -EINVAL;
+    }
+
+    return ckc_target_gate_get_enable(node_id, enable);
+}
