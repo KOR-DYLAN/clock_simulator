@@ -8,7 +8,7 @@
 
 #include "ckc_clock.h"
 #include "ckc_target.h"
-#include "ckc_target_ctrl.h"
+#include "ckc_ctrl.h"
 #include "ckc_tool_internal.h"
 
 #define CKC_SETUP_WALK_LIMIT 10U
@@ -161,7 +161,7 @@ static bool ckc_setup_calc_pll_rate(const struct ckc_clock *clk, enum ckc_node_i
 
     for (div = 1; div <= CKC_SETUP_DIV_MAX && rate * div <= max_rate && !choice->exact; div++) {
         request.rate = rate * div;
-        if (!ckc_ctrl_has_div(clk, div) || ckc_target_determine_rate(pll_id, &request, 0)) {
+        if (!ckc_ctrl_can_divide(clk, div) || ckc_target_determine_rate(pll_id, &request, 0)) {
             continue;
         }
         choice->exact = request.rate == rate * div;

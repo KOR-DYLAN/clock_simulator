@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 /* SAMA7G5 clock setup and register dump of the tool API. */
 
+#define TEST_RATE_STEP 12 /* 50 MHz / 2^22 */
+
 #include "ckc_tool.h"
 #include "test_sim.h"
 

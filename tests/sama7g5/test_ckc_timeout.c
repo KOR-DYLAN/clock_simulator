@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 /* SAMA7G5 clock driver with a clock that does not get ready. */
 
+#define TEST_RATE_STEP 12 /* 50 MHz / 2^22 */
+
 #include "test_sim.h"
 #include "timeout.h"
 

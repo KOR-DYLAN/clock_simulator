@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 /* SAMA7G5 clock driver tests against the register model, which checks the rules of the PMC. */
 
+#define TEST_RATE_STEP 12 /* 50 MHz / 2^22 */
+
 #include "test_sim.h"
 
 #define RC_RATE   12000000
@@ -43,6 +45,8 @@ static void test_power_on(void)
 
 static void test_oscillators(void)
 {
+    struct ckc_rate_request request = { .rate = 11000000 };
+
     ckc_sim_reset();
 
     /* the crystal has to run before it is taken, and the source in use must stay on */
@@ -60,6 +64,10 @@ static void test_oscillators(void)
 
     CHECK_EQ(ckc_set_rate(CKC_MAIN_XTAL, 11000000, 0), -ERANGE);
     CHECK_EQ(ckc_set_rate(CKC_MAIN_XTAL, 51000000, 0), -ERANGE);
+    CHECK_EQ(ckc_determine_rate(CKC_MAIN_XTAL, &request, 0), -ERANGE);
+    request.rate = XTAL_RATE;
+    CHECK_OK(ckc_determine_rate(CKC_MAIN_XTAL, &request, 0));
+    CHECK_EQ(request.best_parent_id, CKC_INVALID_NODE_ID);
     CHECK_EQ(ckc_set_enable(CKC_SLOW_RC, false), -ENOENT);
 }
 
@@ -267,11 +275,35 @@ static void test_cpu(void)
     /* the CPU clock has 16 steps */
     CHECK_OK(ckc_set_rate(CKC_CPU_CLK, 510000000, 0));
     CHECK_RATE(CKC_CPU_CLK, 500000000);
+    CHECK_OK(ckc_set_rate(CKC_CPU_CLK, get_rate(CKC_FCLK) / 2 - 1, 0));
+    CHECK_RATE(CKC_CPU_CLK, 437500000);
     CHECK_OK(ckc_set_rate(CKC_CPU_CLK, 1000000000, 0));
     CHECK_RATE(CKC_CPU_CLK, 1000000000);
     CHECK_EQ(ckc_set_rate(CKC_CPU_CLK, 1000000, 0), -EPERM);
     CHECK_EQ(ckc_set_enable(CKC_FCLK, false), -ENOENT);
     CHECK_NO_FAULT();
+}
+
+/* Without a clock there is no ratio to choose. */
+static void test_cpu_without_clock(void)
+{
+    static const int64_t rates[] = { -1, 0, 1, 1000000000 };
+    struct ckc_rate_request request;
+    uint32_t i;
+
+    ckc_sim_reset();
+    start_xtal();
+    CHECK_OK(ckc_set_rate(CKC_MAIN_XTAL, 0, 0));
+    CHECK_RATE(CKC_FCLK, 0);
+    CHECK_RATE(CKC_CPU_CLK, 0);
+
+    for (i = 0; i < ARRAY_LEN(rates); i++) {
+        request.rate = rates[i];
+        CHECK_EQ(ckc_determine_rate(CKC_CPU_CLK, &request, 0), -EPERM);
+        CHECK_EQ(ckc_set_rate(CKC_CPU_CLK, rates[i], 0), rates[i] < 0 ? -ERANGE : -EPERM);
+    }
+    CHECK_OK(ckc_set_rate(CKC_MAIN_XTAL, XTAL_RATE, 0));
+    CHECK_RATE(CKC_CPU_CLK, XTAL_RATE);
 }
 
 static void test_mck(void)
@@ -354,6 +386,32 @@ static void test_mux_from_slow(void)
     CHECK_EQ(get_div(CKC_MCK1), 64);
     CHECK_OK(ckc_set_parent(CKC_PCK0, CKC_SYSPLL));
     CHECK_EQ(get_div(CKC_PCK0), 256);
+}
+
+/* MAINCK and MCK0 give the same rate: the one in use stays, else the lower select value wins. */
+static void test_equal_sources(void)
+{
+    ckc_sim_reset();
+    start_xtal();
+    CHECK_OK(ckc_set_parent(CKC_MCK1, CKC_MCK0));
+    CHECK_OK(ckc_set_rate(CKC_MCK1, XTAL_RATE, 0));
+    CHECK_EQ(get_mux(CKC_MCK1), SEL_MCK0);
+    CHECK_OK(ckc_mux_set_value(CKC_MCK1, 0));
+    CHECK_OK(ckc_set_rate(CKC_MCK1, XTAL_RATE, 0));
+    CHECK_EQ(get_mux(CKC_MCK1), SEL_MAINCK);
+}
+
+/* A clock whose source is off has no rate to keep, so it keeps its divisor. */
+static void test_mux_from_stopped(void)
+{
+    ckc_sim_reset();
+    start_pll(CKC_SYSPLL, 400000000);
+    CHECK_OK(ckc_set_rate(CKC_PCK0, 100000000, CKC_RATE_F_SRC_CLK(SEL_SYSPLL)));
+    CHECK_OK(ckc_set_enable(CKC_SYSPLL, false));
+    CHECK_RATE(CKC_PCK0, 0);
+    CHECK_OK(ckc_set_parent(CKC_PCK0, CKC_MAINCK));
+    CHECK_EQ(get_div(CKC_PCK0), 4);
+    CHECK_RATE(CKC_PCK0, RC_RATE / 4);
 }
 
 static void test_gated(void)
@@ -441,9 +499,12 @@ int main(void)
     test_pll_spread();
     test_pll_io();
     test_cpu();
+    test_cpu_without_clock();
     test_mck();
     test_enable_limit();
     test_mux_from_slow();
+    test_equal_sources();
+    test_mux_from_stopped();
     test_gated();
     test_switches();
     test_gclk_limit();

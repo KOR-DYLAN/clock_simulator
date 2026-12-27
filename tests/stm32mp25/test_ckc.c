@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 /* STM32MP23/25 clock driver tests against the register model, which checks the rules of the RCC. */
 
+#define TEST_RATE_STEP 4 /* 64 MHz / 2^24 */
+
 #include "ckc_mmio.h"
 #include "ckc_sim_backup.h"
 #include "ckc_target_offset.h"
@@ -72,6 +74,7 @@ static void test_power_on(void)
 static void test_oscillators(void)
 {
     static const enum ckc_node_id oscs[] = { CKC_HSE, CKC_MSI, CKC_LSI, CKC_LSE };
+    struct ckc_rate_request request = { .rate = 8000000 };
     uint32_t i;
 
     ckc_sim_reset();
@@ -97,6 +100,8 @@ static void test_oscillators(void)
     CHECK_OK(ckc_set_rate(CKC_MSI, 4000000, 0));
     CHECK_RATE(CKC_MSI, 4000000);
 
+    CHECK_EQ(ckc_determine_rate(CKC_MSI, &request, 0), -ERANGE);
+    CHECK_EQ(ckc_determine_rate(CKC_HSE, &request, 0), -ERANGE);
     CHECK_EQ(ckc_set_rate(CKC_HSE, 15999999, 0), -ERANGE);
     CHECK_EQ(ckc_set_rate(CKC_HSE, 48000001, 0), -ERANGE);
     CHECK_OK(ckc_set_rate(CKC_HSE, 24000000, 0));
@@ -409,6 +414,36 @@ static void test_channels(void)
     CHECK_EQ(ckc_set_enable(CKC_ICN_HS_MCU, false), -EOPNOTSUPP);
 }
 
+/* The source may have become too fast while the channel was off. */
+static void test_enable_limit(void)
+{
+    start_hse();
+    start_hse_pll(CKC_PLL4_REF, CKC_PLL4, 200000000);
+    CHECK_OK(ckc_set_enable(CKC_KER_SDMMC1, false));
+    CHECK_OK(ckc_set_rate(CKC_KER_SDMMC1, 200000000, CKC_RATE_F_SRC_CLK(SEL_PLL4)));
+    CHECK_OK(ckc_set_rate(CKC_PLL4, 400000000, 0));
+    CHECK_EQ(ckc_set_enable(CKC_KER_SDMMC1, true), -EPERM);
+    CHECK_EQ(is_enabled(CKC_KER_SDMMC1), false);
+    CHECK_OK(ckc_set_rate(CKC_KER_SDMMC1, 200000000, CKC_RATE_F_SRC_CLK(SEL_PLL4)));
+    CHECK_OK(ckc_set_enable(CKC_KER_SDMMC1, true));
+    CHECK_RATE(CKC_KER_SDMMC1, 200000000);
+}
+
+/* The first divider holds 3, which it cannot divide by; it is written although 1 is the goal. */
+static void test_reserved_divider(void)
+{
+    uint32_t div;
+
+    ckc_sim_reset();
+    CHECK_EQ(ckc_mmio_write32(ckc_mmio_get_base(RCC__SFR) + 0x1118 + 4 * 51, 2, 0), 0);
+    ckc_sim_take_fault();
+    CHECK_RATE(CKC_KER_SDMMC1, 0);
+    CHECK_EQ(ckc_div_get_value(CKC_KER_SDMMC1, &div), -ENODATA);
+    CHECK_OK(ckc_set_rate(CKC_KER_SDMMC1, HSI_RATE, CKC_RATE_F_SRC_CLK(SEL_HSI)));
+    CHECK_RATE(CKC_KER_SDMMC1, HSI_RATE);
+    CHECK_EQ(read_rcc(0x1118 + 4 * 51), 0);
+}
+
 /* The model checks the limits at every write, so this shows that no step is too fast. */
 static void test_channel_transitions(void)
 {
@@ -636,6 +671,7 @@ static void test_determine_rate(void)
         CHECK_EQ(get_rate(nodes[i]), request.rate);
         CHECK_OK(ckc_get_parent(nodes[i], &parent));
         CHECK_EQ(parent, request.best_parent_id);
+        CHECK_EQ(get_rate(parent), request.best_parent_rate);
     }
 }
 
@@ -652,6 +688,8 @@ int main(void)
     test_pll_config();
     test_spread();
     test_channels();
+    test_enable_limit();
+    test_reserved_divider();
     test_channel_transitions();
     test_buses();
     test_cpu1();

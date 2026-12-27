@@ -58,6 +58,26 @@ endif()
 
 message(STATUS "CLOCK_TARGET=${CLOCK_TARGET}")
 
+# clock_glob_sources(<variable> <directory>...)
+#
+# Collects the C files of the directories. Of files with the same name, only the first one is taken:
+# with the directory of the chipset first, its file takes the place of the common one.
+function(clock_glob_sources out)
+    set(_names)
+    set(_sources)
+    foreach(_dir ${ARGN})
+        file(GLOB _files CONFIGURE_DEPENDS ${_dir}/*.c)
+        foreach(_file ${_files})
+            get_filename_component(_name ${_file} NAME)
+            if(NOT _name IN_LIST _names)
+                list(APPEND _names ${_name})
+                list(APPEND _sources ${_file})
+            endif()
+        endforeach()
+    endforeach()
+    set(${out} ${_sources} PARENT_SCOPE)
+endfunction()
+
 add_subdirectory(drivers)
 add_subdirectory(host)
 if(CLOCK_SHARED_LIB)

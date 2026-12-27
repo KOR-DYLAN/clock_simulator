@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: BSD-3-Clause
 /* SAMA7G5 clocks that select a source, divide it or both. */
 
-#include "ckc_target_ctrl.h"
+#include "ckc_ctrl.h"
 #include "ckc_core.h"
 #include "ckc_mmio.h"
+#include "ckc_pll.h"
 #include "ckc_reg.h"
-#include "ckc_target.h"
 #include "ckc_target_offset.h"
+#include "ckc_target_osc.h"
 #include "ckc_target_pll.h"
 #include "ckc_target_pll_spec.h"
 
@@ -42,17 +43,19 @@ static uint32_t ckc_div_encode(const uint8_t *table, uint32_t div)
     return val;
 }
 
-static bool ckc_div_is_in(const uint8_t *table, uint32_t len, uint32_t div)
+/* Smallest divisor of the table that is not below div */
+static uint32_t ckc_div_round(const uint8_t *table, uint32_t len, uint32_t div)
 {
+    uint32_t best = 0;
     uint32_t i;
 
     for (i = 0; i < len; i++) {
-        if (table[i] == div) {
-            return true;
+        if (table[i] >= div && (!best || table[i] < best)) {
+            best = table[i];
         }
     }
 
-    return false;
+    return best;
 }
 
 static uintptr_t ckc_pmc_addr(uint32_t offset)
@@ -107,6 +110,7 @@ static int ckc_indexed_modify(const struct ckc_clock *clk, uint32_t clear, uint3
 bool ckc_clock_is_ctrl(const struct ckc_clock *clk)
 {
     switch (clk->type) {
+    case CKC_CLK_TYPE_OSC_MUX:
     case CKC_CLK_TYPE_PLL_IO:
     case CKC_CLK_TYPE_FCLK:
     case CKC_CLK_TYPE_MDIV:
@@ -119,14 +123,30 @@ bool ckc_clock_is_ctrl(const struct ckc_clock *clk)
     }
 }
 
+bool ckc_ctrl_has_divider(const struct ckc_clock *clk)
+{
+    return clk->type != CKC_CLK_TYPE_OSC_MUX;
+}
+
+bool ckc_ctrl_has_switch(const struct ckc_clock *clk)
+{
+    return clk->type != CKC_CLK_TYPE_OSC_MUX && clk->type != CKC_CLK_TYPE_FCLK &&
+           clk->type != CKC_CLK_TYPE_MDIV;
+}
+
 void ckc_ctrl_read(const struct ckc_clock *clk, struct ckc_ctrl *ctrl)
 {
     uint32_t reg;
 
     ctrl->sel = 0;
+    ctrl->div = 1;
     ctrl->en = true;
 
     switch (clk->type) {
+    case CKC_CLK_TYPE_OSC_MUX:
+        ctrl->sel = ckc_osc_get_select(clk);
+        ctrl->en = ckc_osc_get_enable(ckc_clock_get(ckc_clock_get_parent(clk, ctrl->sel)));
+        break;
     case CKC_CLK_TYPE_PLL_IO:
         ckc_pll_get_io(clk, &ctrl->div, &ctrl->en);
         break;
@@ -163,25 +183,11 @@ void ckc_ctrl_read(const struct ckc_clock *clk, struct ckc_ctrl *ctrl)
     }
 }
 
-int64_t ckc_ctrl_get_source_rate(const struct ckc_clock *clk, uint32_t sel)
+/* The pin output has a divider of its own behind the core. */
+int64_t ckc_ctrl_get_pll_rate(const struct ckc_clock *clk, const struct ckc_clock *pll)
 {
-    enum ckc_node_id parent_id = ckc_clock_get_parent(clk, sel);
-    const struct ckc_clock *parent = ckc_clock_get(parent_id);
-    bool enable;
-    int64_t rate;
-
-    if (!parent) {
-        return 0;
-    }
-    if (clk->type == CKC_CLK_TYPE_PLL_IO) {
-        return ckc_pll_get_core_rate(clk);
-    }
-    if (ckc_target_get_enable(parent_id, &enable) || !enable ||
-        ckc_target_get_rate(parent_id, &rate)) {
-        return 0;
-    }
-
-    return rate;
+    return clk->type == CKC_CLK_TYPE_PLL_IO ? ckc_pll_get_core_rate(pll)
+                                            : ckc_pll_clk_get_rate(pll);
 }
 
 /*
@@ -191,7 +197,6 @@ int64_t ckc_ctrl_get_source_rate(const struct ckc_clock *clk, uint32_t sel)
 static int64_t ckc_gclk_get_max_rate(const struct ckc_clock *clk)
 {
     int64_t rate;
-    bool enable;
 
     if (clk->sfr_type == CKC_GCLK_MAX_NONE) {
         return INT64_MAX;
@@ -199,12 +204,9 @@ static int64_t ckc_gclk_get_max_rate(const struct ckc_clock *clk)
     if (clk->sfr_type != CKC_GCLK_MAX_MCK1_3) {
         return CKC_MHZ(clk->sfr_type);
     }
-    if (ckc_target_get_enable(CKC_MCK1, &enable) || !enable ||
-        ckc_target_get_rate(CKC_MCK1, &rate) || !rate) {
-        rate = CKC_MCK1_MAX;
-    }
+    rate = ckc_clock_get_rate_for(ckc_clock_get(CKC_MCK1), clk);
 
-    return rate / 3;
+    return (rate ? rate : CKC_MCK1_MAX) / 3;
 }
 
 int64_t ckc_ctrl_get_max_rate(const struct ckc_clock *clk)
@@ -228,22 +230,11 @@ int64_t ckc_ctrl_get_max_rate(const struct ckc_clock *clk)
     }
 }
 
-bool ckc_ctrl_has_div(const struct ckc_clock *clk, uint32_t div)
-{
-    switch (clk->type) {
-    case CKC_CLK_TYPE_FCLK:
-    case CKC_CLK_TYPE_MCK:
-        return ckc_div_is_in(ckc_pres_div, sizeof(ckc_pres_div), div);
-    case CKC_CLK_TYPE_MDIV:
-        return ckc_div_is_in(ckc_mdiv_div, sizeof(ckc_mdiv_div), div);
-    default:
-        return div && div <= CKC_LINEAR_DIV_MAX;
-    }
-}
-
 uint32_t ckc_ctrl_get_max_div(const struct ckc_clock *clk)
 {
     switch (clk->type) {
+    case CKC_CLK_TYPE_OSC_MUX:
+        return 1;
     case CKC_CLK_TYPE_FCLK:
     case CKC_CLK_TYPE_MCK:
         return CKC_PRES_DIV_MAX;
@@ -254,78 +245,29 @@ uint32_t ckc_ctrl_get_max_div(const struct ckc_clock *clk)
     }
 }
 
-/* Smallest divisor that brings src_rate down to rate, or 0 */
-static uint32_t ckc_ctrl_find_div(const struct ckc_clock *clk, int64_t src_rate, int64_t rate)
+uint32_t ckc_ctrl_round_div(const struct ckc_clock *clk, uint32_t div)
 {
-    int64_t div = rate < src_rate ? src_rate / (rate + 1) + 1 : 1;
-
-    for (; div <= CKC_LINEAR_DIV_MAX; div++) {
-        if (ckc_ctrl_has_div(clk, (uint32_t)div)) {
-            return (uint32_t)div;
-        }
+    switch (clk->type) {
+    case CKC_CLK_TYPE_FCLK:
+    case CKC_CLK_TYPE_MCK:
+        return ckc_div_round(ckc_pres_div, sizeof(ckc_pres_div), div);
+    case CKC_CLK_TYPE_MDIV:
+        return ckc_div_round(ckc_mdiv_div, sizeof(ckc_mdiv_div), div);
+    default:
+        return div;
     }
-
-    return 0;
-}
-
-/*
- * Between sources that give the same rate, the current one stays, then the lowest select value is
- * taken.
- */
-int ckc_ctrl_find_rate(const struct ckc_clock *clk, int64_t rate, uint32_t flags,
-                       struct ckc_ctrl_choice *choice)
-{
-    int64_t max_rate = ckc_ctrl_get_max_rate(clk);
-    bool has_source = false;
-    struct ckc_ctrl_choice cur;
-    struct ckc_ctrl ctrl;
-    bool fixed = flags & CKC_RATE_F_FIXED;
-
-    if (rate <= 0) {
-        return -EPERM;
-    }
-    rate = rate < max_rate ? rate : max_rate;
-
-    ckc_ctrl_read(clk, &ctrl);
-    choice->rate = 0;
-
-    for (cur.sel = 0; cur.sel < clk->num_parents; cur.sel++) {
-        if (fixed && cur.sel != CKC_RATE_F_GET_SRC_CLK(flags)) {
-            continue;
-        }
-        cur.src_rate = ckc_ctrl_get_source_rate(clk, cur.sel);
-        if (!cur.src_rate) {
-            continue;
-        }
-        has_source = true;
-
-        cur.div = ckc_ctrl_find_div(clk, cur.src_rate, rate);
-        if (!cur.div) {
-            continue;
-        }
-        cur.rate = cur.src_rate / cur.div;
-        if (cur.rate > choice->rate || (cur.rate == choice->rate && cur.sel == ctrl.sel)) {
-            *choice = cur;
-        }
-    }
-
-    if (!has_source) {
-        return fixed ? -ENODEV : -ESRCH;
-    }
-
-    return choice->rate ? 0 : -EPERM;
 }
 
 /*
  * A divisor that grows is written before the source select, and one that shrinks after it: the
  * clock never runs faster than both the old and the new rate.
  */
-static int ckc_mck_set(const struct ckc_clock *clk, const struct ckc_ctrl *old, uint32_t sel,
-                       uint32_t div)
+static int ckc_mck_set(const struct ckc_clock *clk, const struct ckc_ctrl *old,
+                       const struct ckc_ctrl_choice *choice)
 {
-    uint32_t css = ckc_field_prep(PMC_MCR_CSS, sel);
-    uint32_t pres = ckc_field_prep(PMC_MCR_DIV, ckc_div_encode(ckc_pres_div, div));
-    bool div_first = !old->div || div > old->div;
+    uint32_t css = ckc_field_prep(PMC_MCR_CSS, choice->sel);
+    uint32_t pres = ckc_field_prep(PMC_MCR_DIV, ckc_div_encode(ckc_pres_div, choice->div));
+    bool div_first = !old->div || choice->div > old->div;
     int ret;
 
     ret = div_first ? ckc_indexed_modify(clk, PMC_MCR_DIV, pres)
@@ -368,147 +310,107 @@ static int ckc_cpu_set_mdiv(uint32_t div)
  * The step between them can be faster than both ends: MDIV covers it, so that MCK0 stays within its
  * limit all the time, and takes its final value at the end.
  */
-static int ckc_fclk_set(const struct ckc_clock *clk, const struct ckc_ctrl *old, uint32_t sel,
-                        uint32_t div)
+static int ckc_fclk_set(const struct ckc_clock *clk, const struct ckc_ctrl *old,
+                        const struct ckc_ctrl_choice *choice)
 {
     const struct ckc_clock *mck0 = ckc_clock_get(CKC_MCK0);
-    uint32_t pres = ckc_div_encode(ckc_pres_div, div);
-    int64_t old_src = ckc_ctrl_get_source_rate(clk, old->sel);
-    int64_t new_src = ckc_ctrl_get_source_rate(clk, sel);
-    int64_t old_rate = old_src / (old->div ? old->div : 1);
-    int64_t new_rate = new_src / div;
-    bool faster = new_rate > old_rate;
-    int64_t peak = faster ? old_src / div : new_src / (old->div ? old->div : 1);
+    uint32_t pres = ckc_div_encode(ckc_pres_div, choice->div);
+    uint32_t old_div = old->div ? old->div : 1;
+    int64_t old_src = ckc_clock_get_source_rate(clk, old->sel);
+    int64_t old_rate = old_src / old_div;
+    bool faster = choice->rate > old_rate;
+    int64_t peak = faster ? old_src / choice->div : choice->src_rate / old_div;
     struct ckc_ctrl mdiv;
     uint32_t safe_div;
     uint32_t end_div;
     int ret;
 
     peak = peak > old_rate ? peak : old_rate;
-    peak = peak > new_rate ? peak : new_rate;
+    peak = peak > choice->rate ? peak : choice->rate;
 
     ckc_ctrl_read(mck0, &mdiv);
     safe_div = ckc_ctrl_find_div(mck0, peak, CKC_MCK0_MAX);
-    end_div = ckc_ctrl_find_div(mck0, new_rate, CKC_MCK0_MAX);
+    end_div = ckc_ctrl_find_div(mck0, choice->rate, CKC_MCK0_MAX);
     end_div = end_div > mdiv.div ? end_div : mdiv.div;
 
     ret = safe_div > mdiv.div ? ckc_cpu_set_mdiv(safe_div) : 0;
     if (!ret) {
         ret = faster ? ckc_cpu_set_field(PMC_CPU_CKR_PRES, pres)
-                     : ckc_cpu_set_field(PMC_CPU_CKR_CSS, sel);
+                     : ckc_cpu_set_field(PMC_CPU_CKR_CSS, choice->sel);
     }
     if (!ret) {
-        ret = faster ? ckc_cpu_set_field(PMC_CPU_CKR_CSS, sel)
+        ret = faster ? ckc_cpu_set_field(PMC_CPU_CKR_CSS, choice->sel)
                      : ckc_cpu_set_field(PMC_CPU_CKR_PRES, pres);
     }
 
     return ret ? ret : ckc_cpu_set_mdiv(end_div);
 }
 
-static int ckc_pck_set_enable(const struct ckc_clock *clk, bool enable)
+/* The status bits tell nothing about a clock that goes off. */
+int ckc_ctrl_set_enable(const struct ckc_clock *clk, const struct ckc_ctrl *old, bool enable)
 {
+    uint32_t mask;
+    uint32_t ready;
     int ret;
 
-    ret = ckc_mmio_write32(ckc_pmc_addr(enable ? PMC_SCER : PMC_SCDR), PMC_SCSR_PCK(clk->bit), 0);
+    switch (clk->type) {
+    case CKC_CLK_TYPE_PLL_IO:
+        return ckc_pll_set_io(clk, enable ? old->div : 1, enable);
+    case CKC_CLK_TYPE_PCK:
+        ready = PMC_SR_PCKRDY(clk->bit);
+        ret = ckc_mmio_write32(ckc_pmc_addr(enable ? PMC_SCER : PMC_SCDR), PMC_SCSR_PCK(clk->bit),
+                               0);
+        break;
+    default:
+        mask = clk->type == CKC_CLK_TYPE_MCK ? PMC_MCR_EN : PMC_PCR_GCLKEN;
+        ready = clk->type == CKC_CLK_TYPE_MCK ? PMC_SR_MCKXRDY : PMC_SR_GCLKRDY;
+        ret = ckc_indexed_modify(clk, enable ? 0 : mask, enable ? mask : 0);
+        break;
+    }
 
-    return ret || !enable ? ret : ckc_pmc_wait_status(PMC_SR_PCKRDY(clk->bit));
-}
-
-static int ckc_gclk_set_enable(const struct ckc_clock *clk, bool enable)
-{
-    int ret;
-
-    ret = ckc_indexed_modify(clk, enable ? 0 : PMC_PCR_GCLKEN, enable ? PMC_PCR_GCLKEN : 0);
-
-    return ret || !enable ? ret : ckc_pmc_wait_status(PMC_SR_GCLKRDY);
+    return ret || !enable ? ret : ckc_pmc_wait_status(ready);
 }
 
 /* Neither a clock output nor a generic clock switches without glitches: off for the change. */
-static int ckc_gated_set(const struct ckc_clock *clk, const struct ckc_ctrl *old, uint32_t sel,
-                         uint32_t div)
+static int ckc_gated_set(const struct ckc_clock *clk, const struct ckc_ctrl *old,
+                         const struct ckc_ctrl_choice *choice)
 {
-    int ret = 0;
+    int ret;
 
-    if (old->en) {
-        ret = ckc_ctrl_set_enable(clk, false);
-    }
+    ret = old->en ? ckc_ctrl_set_enable(clk, old, false) : 0;
     if (ret) {
         return ret;
     }
 
     if (clk->type == CKC_CLK_TYPE_PCK) {
         ret = ckc_reg_modify(ckc_clock_get_addr(clk), PMC_PCK_CSS | PMC_PCK_PRES,
-                             ckc_field_prep(PMC_PCK_CSS, sel) |
-                                 ckc_field_prep(PMC_PCK_PRES, div - 1));
+                             ckc_field_prep(PMC_PCK_CSS, choice->sel) |
+                                 ckc_field_prep(PMC_PCK_PRES, choice->div - 1));
     } else {
         ret = ckc_indexed_modify(clk, PMC_PCR_GCLKCSS | PMC_PCR_GCLKDIV,
-                                 ckc_field_prep(PMC_PCR_GCLKCSS, sel) |
-                                     ckc_field_prep(PMC_PCR_GCLKDIV, div - 1));
+                                 ckc_field_prep(PMC_PCR_GCLKCSS, choice->sel) |
+                                     ckc_field_prep(PMC_PCR_GCLKDIV, choice->div - 1));
     }
 
-    return ret || !old->en ? ret : ckc_ctrl_set_enable(clk, true);
+    return ret || !old->en ? ret : ckc_ctrl_set_enable(clk, old, true);
 }
 
-int ckc_ctrl_set(const struct ckc_clock *clk, uint32_t sel, uint32_t div)
+int ckc_ctrl_set(const struct ckc_clock *clk, const struct ckc_ctrl *old,
+                 const struct ckc_ctrl_choice *choice)
 {
-    int64_t src_rate = ckc_ctrl_get_source_rate(clk, sel);
-    struct ckc_ctrl old;
-
-    if (src_rate / div > ckc_ctrl_get_max_rate(clk)) {
-        return -EPERM;
-    }
-
-    ckc_ctrl_read(clk, &old);
-    if (old.sel == sel && old.div == div) {
-        return 0;
-    }
-    if (old.sel != sel && !src_rate) {
-        return -ENODEV;
-    }
-
     switch (clk->type) {
+    case CKC_CLK_TYPE_OSC_MUX:
+        return ckc_osc_set_select(clk, choice->sel);
     case CKC_CLK_TYPE_PLL_IO:
-        return ckc_pll_set_io(clk, div, old.en);
+        return ckc_pll_set_io(clk, choice->div, old->en);
     case CKC_CLK_TYPE_FCLK:
-        return ckc_fclk_set(clk, &old, sel, div);
+        return ckc_fclk_set(clk, old, choice);
     case CKC_CLK_TYPE_MDIV:
-        return ckc_cpu_set_mdiv(div);
+        return ckc_cpu_set_mdiv(choice->div);
     case CKC_CLK_TYPE_MCK:
-        return ckc_mck_set(clk, &old, sel, div);
+        return ckc_mck_set(clk, old, choice);
     default:
-        return ckc_gated_set(clk, &old, sel, div);
-    }
-}
-
-/* The source may have changed since the clock was set, so its limit is checked again. */
-int ckc_ctrl_set_enable(const struct ckc_clock *clk, bool enable)
-{
-    struct ckc_ctrl ctrl;
-    int ret;
-
-    if (clk->type == CKC_CLK_TYPE_FCLK || clk->type == CKC_CLK_TYPE_MDIV) {
-        return -ENOENT;
-    }
-
-    ckc_ctrl_read(clk, &ctrl);
-    if (enable == ctrl.en) {
-        return 0;
-    }
-    if (enable && (!ctrl.div || ckc_ctrl_get_source_rate(clk, ctrl.sel) / ctrl.div >
-                                    ckc_ctrl_get_max_rate(clk))) {
-        return -EPERM;
-    }
-
-    switch (clk->type) {
-    case CKC_CLK_TYPE_PLL_IO:
-        return ckc_pll_set_io(clk, enable ? ctrl.div : 1, enable);
-    case CKC_CLK_TYPE_MCK:
-        ret = ckc_indexed_modify(clk, enable ? 0 : PMC_MCR_EN, enable ? PMC_MCR_EN : 0);
-        return ret || !enable ? ret : ckc_pmc_wait_status(PMC_SR_MCKXRDY);
-    case CKC_CLK_TYPE_PCK:
-        return ckc_pck_set_enable(clk, enable);
-    default:
-        return ckc_gclk_set_enable(clk, enable);
+        return ckc_gated_set(clk, old, choice);
     }
 }
 

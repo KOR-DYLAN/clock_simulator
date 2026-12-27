@@ -6,10 +6,13 @@
 
 #include "ckc_clock.h"
 
-/* Rate before the output dividers, for a PLL or PLL_IO node; 0 while the PLL is off */
+/* Rate of a PLL before its output dividers; 0 while it is off */
 int64_t ckc_pll_get_core_rate(const struct ckc_clock *clk);
 
-/* Divisor of the pin output, and whether the pin gets a clock while the PLL runs */
+/*
+ * The functions below take the PLL_IO node.
+ * Divisor of the pin output, and whether the pin gets a clock while the PLL runs
+ */
 void ckc_pll_get_io(const struct ckc_clock *clk, uint32_t *div, bool *enable);
 
 /* The hardware can stop the pin alone only at divisor 1, so enable = false needs div = 1. */

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
-/* Common parts of the SAMA7G5 tests. */
+/* Common parts of the tests against a register model that checks the rules of the chip. */
 
 #ifndef TEST_SIM_H
 #define TEST_SIM_H
@@ -7,6 +7,11 @@
 #include "ckc.h"
 #include "ckc_sim.h"
 #include "test.h"
+
+/* The test of a chip defines it as the largest step of its PLLs in Hz. */
+#ifndef TEST_RATE_STEP
+#error "TEST_RATE_STEP must be defined before test_sim.h"
+#endif
 
 /* The step before must not have broken a rule of the data sheet. */
 #define CHECK_NO_FAULT() test_check_no_fault(__FILE__, __LINE__)
@@ -65,14 +70,14 @@ static inline bool is_enabled(enum ckc_node_id node_id)
     return enable;
 }
 
-/* The fraction of a PLL has steps of up to 12 Hz (50 MHz / 2^22); the rate is never too high. */
+/* The fraction of a PLL has steps; the rate is never too high. */
 #define CHECK_RATE(node_id, expected) \
     test_check_rate(__FILE__, __LINE__, #node_id, get_rate(node_id), expected)
 
 static inline void test_check_rate(const char *file, int line, const char *node, int64_t actual,
                                    int64_t expected)
 {
-    if (actual > expected || actual < expected - 12) {
+    if (actual > expected || actual < expected - TEST_RATE_STEP) {
         printf("%s:%d: %s runs at %lld, expected %lld\n", file, line, node, (long long)actual,
                (long long)expected);
         test_failures++;

@@ -66,6 +66,11 @@ int ckc_bdcr_modify(uint32_t clear, uint32_t set)
     return (ckc_mmio_read32(ckc_rcc_addr(RCC_BDCR)) & (clear | set)) == set ? 0 : -EIO;
 }
 
+void ckc_osc_init(void)
+{
+    ckc_clock_set_external_rate(ckc_clock_get(CKC_HSE), CKC_HSE_RATE);
+}
+
 bool ckc_clock_is_osc(const struct ckc_clock *clk)
 {
     return clk->type == CKC_CLK_TYPE_FIXED || clk->type == CKC_CLK_TYPE_MSI ||
@@ -85,20 +90,34 @@ int64_t ckc_osc_get_rate(const struct ckc_clock *clk)
     return clk->src.fixed_rate;
 }
 
-int ckc_osc_set_rate(const struct ckc_clock *clk, int64_t rate)
+int ckc_osc_round_rate(const struct ckc_clock *clk, int64_t *rate)
 {
-    if (clk->type == CKC_CLK_TYPE_MSI) {
-        if (rate != CKC_MSI_SLOW && rate != CKC_MSI_FAST) {
-            return -ERANGE;
-        }
-        return ckc_bdcr_modify(rate == CKC_MSI_FAST ? 0 : RCC_BDCR_MSIFREQSEL,
-                               rate == CKC_MSI_FAST ? RCC_BDCR_MSIFREQSEL : 0);
-    }
-    if (clk->type != CKC_CLK_TYPE_EXTERNAL) {
+    bool valid = *rate >= 0;
+
+    if (clk->type == CKC_CLK_TYPE_FIXED) {
         return -ENOENT;
     }
-    if (clk == ckc_clock_get(CKC_HSE) && rate && (rate < CKC_HSE_MIN || rate > CKC_HSE_MAX)) {
-        return -ERANGE;
+    if (clk->type == CKC_CLK_TYPE_MSI) {
+        valid = *rate == CKC_MSI_SLOW || *rate == CKC_MSI_FAST;
+    } else if (clk == ckc_clock_get(CKC_HSE)) {
+        valid = !*rate || (*rate >= CKC_HSE_MIN && *rate <= CKC_HSE_MAX);
+    }
+
+    return valid ? 0 : -ERANGE;
+}
+
+/* An external clock is told its rate; the MSI changes between its two rates. */
+int ckc_osc_set_rate(const struct ckc_clock *clk, int64_t rate)
+{
+    int ret;
+
+    ret = ckc_osc_round_rate(clk, &rate);
+    if (ret) {
+        return ret;
+    }
+    if (clk->type == CKC_CLK_TYPE_MSI) {
+        return ckc_bdcr_modify(rate == CKC_MSI_FAST ? 0 : RCC_BDCR_MSIFREQSEL,
+                               rate == CKC_MSI_FAST ? RCC_BDCR_MSIFREQSEL : 0);
     }
 
     ckc_clock_set_external_rate(clk, rate);

@@ -1,23 +1,22 @@
 # SPDX-License-Identifier: BSD-3-Clause
 #
 # The board needs include/ and drivers/ only. A driver is split into common/ and one directory per
-# chipset, and both of them by topic: node, pll, ctrl and mmio.
+# chipset, and both of them by topic: node, pll, ctrl and mmio. A file of the chipset takes the
+# place of the file with the same name in common/.
 
 # clock_add_driver(<name> <topic>...)
 function(clock_add_driver name)
     set(_dirs)
-    set(_globs)
-    foreach(_topic ${ARGN})
-        foreach(_part common ${CLOCK_TARGET_DIR})
+    foreach(_part ${CLOCK_TARGET_DIR} common)
+        foreach(_topic ${ARGN})
             set(_dir ${CMAKE_CURRENT_SOURCE_DIR}/${name}/${_part}/${_topic})
             if(IS_DIRECTORY ${_dir})
                 list(APPEND _dirs ${_dir})
-                list(APPEND _globs ${_dir}/*.c)
             endif()
         endforeach()
     endforeach()
 
-    file(GLOB _sources CONFIGURE_DEPENDS ${_globs})
+    clock_glob_sources(_sources ${_dirs})
     if(CLOCK_SIMULATION)
         # host/ adds <name>_sim_mmio.c, which keeps the registers in RAM.
         list(FILTER _sources EXCLUDE REGEX "/${name}(_target)?_mmio\\.c$")

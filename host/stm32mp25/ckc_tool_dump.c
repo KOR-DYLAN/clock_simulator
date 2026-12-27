@@ -14,7 +14,7 @@
 #include "ckc_host_mmio.h"
 #include "ckc_mmio.h"
 #include "ckc_target.h"
-#include "ckc_target_ctrl.h"
+#include "ckc_ctrl.h"
 #include "ckc_target_offset.h"
 #include "ckc_tool_internal.h"
 #include "ckc_tool_regs.h"

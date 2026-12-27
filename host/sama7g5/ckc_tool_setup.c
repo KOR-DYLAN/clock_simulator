@@ -8,7 +8,7 @@
 
 #include "ckc_clock.h"
 #include "ckc_target.h"
-#include "ckc_target_ctrl.h"
+#include "ckc_ctrl.h"
 #include "ckc_target_pll_spec.h"
 #include "ckc_tool_internal.h"
 
@@ -154,7 +154,7 @@ static bool ckc_setup_calc_pll_rate(const struct ckc_clock *clk, enum ckc_node_i
     for (div = 1; div <= CKC_SETUP_DIV_MAX && rate * div <= max_rate; div++) {
         cand = rate * div;
         request.rate = cand;
-        if (!ckc_ctrl_has_div(clk, div) || ckc_target_determine_rate(pll_id, &request, 0)) {
+        if (!ckc_ctrl_can_divide(clk, div) || ckc_target_determine_rate(pll_id, &request, 0)) {
             continue;
         }
         exact = request.rate == cand;
@@ -282,7 +282,7 @@ static int ckc_setup_mck0(int64_t rate)
     if (!ckc_setup_is_reachable(CKC_MCK0, rate)) {
         div = (uint32_t)(ckc_ctrl_get_max_rate(ckc_clock_get(CKC_FCLK)) / rate);
         div = div < CKC_SETUP_DIV_MAX ? div : CKC_SETUP_DIV_MAX;
-        while (!ckc_ctrl_has_div(clk, div)) {
+        while (!ckc_ctrl_can_divide(clk, div)) {
             div--;
         }
         ret = ckc_setup_ctrl(CKC_FCLK, rate * div);

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 /* STM32MP23/25 clock setup and register dump of the tool API. */
 
+#define TEST_RATE_STEP 4 /* 64 MHz / 2^24 */
+
 #include "ckc_tool.h"
 #include "test_sim.h"
 
