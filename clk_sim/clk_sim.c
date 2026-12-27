@@ -58,6 +58,8 @@ enum {
 /* CLK_SIM_CAP_* of every node, found out by the first sim_init(). */
 static uint8_t *g_caps = NULL;
 static uint32_t g_num_caps = 0;
+/* Rate of every external clock at power-on, 0 for other nodes; found out together with g_caps. */
+static int64_t *g_external_rates = NULL;
 static clk_sim_log_fn_t g_log_cb = NULL;
 static void *g_log_user = NULL;
 
@@ -141,6 +143,37 @@ static uint8_t probe_caps(enum ckc_node_id id)
     return caps;
 }
 
+static bool is_external(enum ckc_node_id id)
+{
+    struct ckc_tool_node_info info;
+
+    return !ckc_get_node_info(id, &info) && info.kind == CKC_TOOL_KIND_EXTERNAL;
+}
+
+static void save_external_rates(uint32_t count)
+{
+    uint32_t i;
+
+    g_external_rates = (int64_t *)calloc(count, sizeof(*g_external_rates));
+    for (i = 0; g_external_rates && i < count; i++) {
+        if (is_external((enum ckc_node_id)i)) {
+            (void)ckc_get_rate((enum ckc_node_id)i, &g_external_rates[i]);
+        }
+    }
+}
+
+/* ckc_init() does this for some of the external clocks only. */
+static void restore_external_rates(void)
+{
+    uint32_t i;
+
+    for (i = 0; g_external_rates && i < g_num_caps; i++) {
+        if (is_external((enum ckc_node_id)i)) {
+            (void)ckc_set_rate((enum ckc_node_id)i, g_external_rates[i], CLK_SIM_RATE_F_AUTO);
+        }
+    }
+}
+
 /* Parameters: the fields of the PLL configurations, by name */
 
 /* NULL in out for a node that is not a PLL */
@@ -183,6 +216,7 @@ static void sim_init(void)
     clk_sim_lock();
     ckc_init();
     if (!g_caps && !ckc_get_num_nodes(&count)) {
+        save_external_rates(count);
         g_caps = (uint8_t *)calloc(count, sizeof(*g_caps));
         g_num_caps = g_caps ? count : 0;
         for (i = 0; i < g_num_caps; i++) {
@@ -200,6 +234,7 @@ static void sim_reset(void)
     clk_sim_lock();
     ckc_sim_reset();
     ckc_init();
+    restore_external_rates();
     clk_sim_unlock();
 }
 
