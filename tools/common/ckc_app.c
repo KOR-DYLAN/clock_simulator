@@ -16,6 +16,9 @@
 #define CKC_APP_LIST_COLS     4U
 #define CKC_APP_LIST_NAME_MAX 40U
 
+/* Hz; far above any clock, and exact as a double */
+#define CKC_APP_RATE_MAX 1e15
+
 /* Text begins with prefix; upper and lower case are the same. */
 static int ckc_app_starts_with(const char *text, const char *prefix)
 {
@@ -43,43 +46,37 @@ static const char *ckc_app_skip_space(const char *text)
     return text;
 }
 
-static int64_t ckc_app_scale(double value, int64_t unit_hz)
-{
-    double product = value * (double)unit_hz;
-
-    return product >= 0.0 ? (int64_t)(product + 0.5) : (int64_t)(product - 0.5);
-}
-
 /* Full unit word: "ghz", "mhz", "khz" or "hz", then only trailing spaces. */
-static int ckc_app_match_unit(const char *text, const char *unit, int64_t unit_hz, double value,
-                              int64_t *rate)
+static int ckc_app_match_unit(const char *text, const char *unit)
 {
-    if (!ckc_app_starts_with(text, unit) || *ckc_app_skip_space(&text[strlen(unit)]) != '\0') {
-        return 0;
-    }
-
-    *rate = ckc_app_scale(value, unit_hz);
-
-    return 1;
+    return ckc_app_starts_with(text, unit) && *ckc_app_skip_space(&text[strlen(unit)]) == '\0';
 }
 
-/* Short unit: "g", "m" or "k", optionally followed by "h" and "hz". */
-static int ckc_app_match_short_unit(const char *text, char letter, int64_t unit_hz, double value,
-                                    int64_t *rate)
+/* Hertz in a unit, which is a full word, or only the letter of it with or without "h"; or 0 */
+static double ckc_app_parse_unit(const char *text)
 {
-    const char unit[] = { letter, 'h', 'z', '\0' };
-    size_t len = 0;
+    static const struct {
+        const char *names[3];
+        double hertz;
+    } units[] = {
+        { { "ghz", "gh", "g" }, 1e9 },
+        { { "mhz", "mh", "m" }, 1e6 },
+        { { "khz", "kh", "k" }, 1e3 },
+        { { "hz", "hz", "" }, 1.0 },
+    };
+    uint32_t i;
+    uint32_t j;
 
-    while (unit[len] != '\0' && tolower((unsigned char)text[len]) == unit[len]) {
-        len++;
+    text = ckc_app_skip_space(text);
+    for (i = 0; i < sizeof(units) / sizeof(units[0]); i++) {
+        for (j = 0; j < 3; j++) {
+            if (ckc_app_match_unit(text, units[i].names[j])) {
+                return units[i].hertz;
+            }
+        }
     }
-    if (*ckc_app_skip_space(&text[len]) != '\0') {
-        return 0;
-    }
 
-    *rate = ckc_app_scale(value, unit_hz);
-
-    return 1;
+    return 0;
 }
 
 uint32_t ckc_app_num_nodes(void)
@@ -208,8 +205,8 @@ const char *ckc_app_mmio_path_name(enum ckc_mmio_path path)
 
 int ckc_app_parse_rate(const char *text, int64_t *rate)
 {
-    const char *unit;
     double value;
+    double hertz;
     char *end;
 
     if (!text || text[0] == '\0') {
@@ -222,23 +219,14 @@ int ckc_app_parse_rate(const char *text, int64_t *rate)
         return -EINVAL;
     }
 
-    unit = ckc_app_skip_space(end);
-    if (*unit == '\0') {
-        *rate = (int64_t)value;
-        return 0;
+    hertz = ckc_app_parse_unit(end);
+    value *= hertz;
+    if (hertz <= 0 || !(value >= -CKC_APP_RATE_MAX && value <= CKC_APP_RATE_MAX)) {
+        return -EINVAL;
     }
+    *rate = (int64_t)(value < 0 ? value - 0.5 : value + 0.5);
 
-    if (ckc_app_match_unit(unit, "ghz", 1000000000LL, value, rate) ||
-        ckc_app_match_unit(unit, "mhz", 1000000LL, value, rate) ||
-        ckc_app_match_unit(unit, "khz", 1000LL, value, rate) ||
-        ckc_app_match_unit(unit, "hz", 1LL, value, rate) ||
-        ckc_app_match_short_unit(unit, 'g', 1000000000LL, value, rate) ||
-        ckc_app_match_short_unit(unit, 'm', 1000000LL, value, rate) ||
-        ckc_app_match_short_unit(unit, 'k', 1000LL, value, rate)) {
-        return 0;
-    }
-
-    return -EINVAL;
+    return 0;
 }
 
 void ckc_app_print_clock_list(void)

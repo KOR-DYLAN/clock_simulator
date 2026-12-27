@@ -3,6 +3,8 @@
 
 #define TEST_RATE_STEP 4 /* 64 MHz / 2^24 */
 
+#include <string.h>
+
 #include "ckc_tool.h"
 #include "test_sim.h"
 
@@ -67,6 +69,23 @@ static void test_setup(void)
         CHECK_EQ(pll_id, setups[i].pll);
         check_dump(setups[i].clk);
     }
+}
+
+/* Without an exact PLL rate, a faster PLL is only worth it when the clock comes closer. */
+static void test_setup_inexact(void)
+{
+    enum ckc_node_id pll_id;
+    int64_t rate;
+
+    ckc_sim_reset();
+    CHECK_OK(ckc_setup_clock(CKC_KER_SAI1_MDF1, 24576001, &pll_id));
+    CHECK_RATE(CKC_KER_SAI1_MDF1, 24576001);
+
+    ckc_sim_reset();
+    CHECK_OK(ckc_setup_clock(CKC_KER_SAI1_MDF1, 33333333, &pll_id));
+    CHECK_RATE(CKC_KER_SAI1_MDF1, 33333333);
+    CHECK_OK(ckc_get_rate(pll_id, &rate));
+    CHECK_EQ(rate < 40000000, true);
 }
 
 /* A clock in use is not disturbed: the next one gets the next PLL. */
@@ -209,17 +228,34 @@ static void test_dump(void)
     CHECK_EQ(ckc_dump_node_regs(CKC_CPU1, CKC_NUM_MMIO_PATH, writes, NUM_WRITES, &count), -EINVAL);
 }
 
+/* The dump switches a clock on that is off. */
+static void test_dump_enables(void)
+{
+    uint32_t count = 0;
+    char text[160];
+
+    ckc_sim_reset();
+    CHECK_EQ(is_enabled(CKC_PERIPH_SDMMC1), false);
+    CHECK_OK(ckc_dump_node_regs(CKC_PERIPH_SDMMC1, CKC_MMIO_PATH_SYSTEM, writes, NUM_WRITES,
+                                &count));
+    CHECK_EQ(writes[count - 1].node_id, CKC_PERIPH_SDMMC1);
+    CHECK_EQ(ckc_format_reg_detail(&writes[count - 1], text, sizeof(text)), 0);
+    CHECK_EQ(strcmp(text, "enable=1"), 0);
+}
+
 int main(void)
 {
     ckc_init();
 
     test_setup();
+    test_setup_inexact();
     test_setup_shared();
     test_setup_all_busy();
     test_setup_running_cpu();
     test_setup_pll_then_leaf();
     test_dump_details();
     test_dump();
+    test_dump_enables();
 
     return test_result();
 }

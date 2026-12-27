@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: BSD-3-Clause
 
-add_executable(ckc-summary main.c summary_load.c)
+add_executable(ckc-summary main.c summary_load.c summary_json.c)
 target_link_libraries(ckc-summary PRIVATE ckc_app)
 
 # Example configurations beside the program.

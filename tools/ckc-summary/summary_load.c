@@ -1,24 +1,26 @@
 // SPDX-License-Identifier: BSD-3-Clause
 /* Load a binary register dump or a JSON clock configuration into the simulated MMIO. */
 
-#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "summary.h"
+#include "summary_json.h"
 
 #define SUMMARY_FILE_MAX (1024U * 1024U)
 #define SUMMARY_STR_MAX  4096U
 
+#define SUMMARY_KEY_MAX        24U
 #define SUMMARY_PLL_FIELDS_MAX 16U
 
 /* A key of "pll" that names a field of the PLL configuration */
 struct summary_pll_field {
-    char name[24];
+    char name[SUMMARY_KEY_MAX];
     int64_t value;
 };
 
+/* One object of "clocks" */
 struct summary_clock_entry {
     enum ckc_node_id id;
     bool has_node;
@@ -57,13 +59,6 @@ static int summary_get_info(enum ckc_node_id node_id, struct ckc_tool_node_info 
 static int summary_is_source(const struct ckc_tool_node_info *info)
 {
     return info->kind == CKC_TOOL_KIND_FIXED || info->kind == CKC_TOOL_KIND_EXTERNAL;
-}
-
-static void summary_skip_space(const char **text)
-{
-    while (**text != '\0' && isspace((unsigned char)**text)) {
-        (*text)++;
-    }
 }
 
 int summary_path_is_json(const char *path)
@@ -162,293 +157,6 @@ out_free:
     free(data);
 
     return ret;
-}
-
-/* Position of the ':' after the first "key" in text. */
-static const char *summary_find_key(const char *text, const char *key)
-{
-    size_t key_len = strlen(key);
-    const char *cursor;
-    const char *match = NULL;
-
-    for (cursor = text; *cursor != '\0' && !match; cursor++) {
-        if (*cursor == '"' && !strncmp(cursor + 1, key, key_len) && cursor[key_len + 1] == '"') {
-            match = strchr(cursor + key_len + 2, ':');
-            if (!match) {
-                break;
-            }
-        }
-    }
-
-    return match;
-}
-
-static int summary_parse_string(const char **text, char *buf, size_t buf_len)
-{
-    const char *p = *text;
-    size_t len = 0;
-    int ok = 0;
-
-    summary_skip_space(&p);
-    if (*p == '"') {
-        p++;
-        while (*p != '\0' && *p != '"' && (len + 1) < buf_len) {
-            buf[len++] = *p;
-            p++;
-        }
-        if (*p == '"') {
-            buf[len] = '\0';
-            *text = p + 1;
-            ok = 1;
-        }
-    }
-
-    return ok;
-}
-
-static int summary_parse_number(const char **text, int64_t *value)
-{
-    char *end = NULL;
-    long long num;
-    int ok = 0;
-
-    summary_skip_space(text);
-    num = strtoll(*text, &end, 0);
-    if (end != *text) {
-        *value = (int64_t)num;
-        *text = end;
-        ok = 1;
-    }
-
-    return ok;
-}
-
-/* A number, or a string holding a number (e.g. "0x1d80"). */
-static int summary_parse_uint(const char **text, uint32_t *value)
-{
-    char str_buf[32];
-    char *end = NULL;
-    unsigned long long uval;
-    int64_t num;
-    int ok = 0;
-
-    summary_skip_space(text);
-    if (**text == '"') {
-        if (summary_parse_string(text, str_buf, sizeof(str_buf))) {
-            uval = strtoull(str_buf, &end, 0);
-            if (end != str_buf && *end == '\0') {
-                *value = (uint32_t)uval;
-                ok = 1;
-            }
-        }
-    } else if (summary_parse_number(text, &num)) {
-        *value = (uint32_t)num;
-        ok = 1;
-    }
-
-    return ok;
-}
-
-static int summary_parse_bool(const char **text, bool *value)
-{
-    int ok = 0;
-
-    summary_skip_space(text);
-    if (!strncmp(*text, "true", 4)) {
-        *value = true;
-        *text += 4;
-        ok = 1;
-    } else if (!strncmp(*text, "false", 5)) {
-        *value = false;
-        *text += 5;
-        ok = 1;
-    }
-
-    return ok;
-}
-
-static int summary_apply_register(enum ckc_sfr_block_id block_id, uint32_t offset, uint32_t value)
-{
-    uint32_t region_size = 0;
-    int ret = ckc_get_sfr_size(block_id, &region_size);
-
-    if (ret) {
-        return ret;
-    }
-
-    if ((offset + 4) > region_size) {
-        printf("error: register offset 0x%x out of range\r\n", (unsigned)offset);
-        return -ERANGE;
-    }
-
-    return ckc_write_sfr(block_id, offset, value);
-}
-
-/*
- * "registers": [ { "offset": ..., "value": ... }, ... ]; the value of an unknown key is skipped
- * character by character.
- */
-static int summary_apply_registers(const char *text, enum ckc_sfr_block_id block_id)
-{
-    const char *cursor = summary_find_key(text, "registers");
-    char key[16];
-    uint32_t offset = 0;
-    uint32_t value = 0;
-    int has_offset = 0;
-    int has_value = 0;
-    int ret = 0;
-
-    if (!cursor) {
-        return 0;
-    }
-
-    cursor = strchr(cursor, '[');
-    if (!cursor) {
-        printf("error: malformed registers array\r\n");
-        return -EINVAL;
-    }
-
-    while (!ret && *cursor != '\0' && *cursor != ']') {
-        if (*cursor == '{') {
-            has_offset = 0;
-            has_value = 0;
-            cursor++;
-        } else if (*cursor == '}') {
-            if (!has_offset || !has_value) {
-                printf("error: register entry missing offset/value\r\n");
-                ret = -EINVAL;
-            } else {
-                ret = summary_apply_register(block_id, offset, value);
-            }
-            cursor++;
-        } else if (*cursor == '"') {
-            if (!summary_parse_string(&cursor, key, sizeof(key))) {
-                ret = -EINVAL;
-                continue;
-            }
-            summary_skip_space(&cursor);
-            if (*cursor != ':') {
-                ret = -EINVAL;
-                continue;
-            }
-            cursor++;
-            if (ckc_app_str_equal(key, "offset")) {
-                has_offset = summary_parse_uint(&cursor, &offset);
-                ret = has_offset ? 0 : -EINVAL;
-            } else if (ckc_app_str_equal(key, "value")) {
-                has_value = summary_parse_uint(&cursor, &value);
-                ret = has_value ? 0 : -EINVAL;
-            }
-        } else {
-            cursor++;
-        }
-    }
-
-    return ret;
-}
-
-/* A number, a string that holds one, or a bool */
-static int summary_parse_value(const char **text, int64_t *value)
-{
-    uint32_t uval;
-    bool bval;
-
-    summary_skip_space(text);
-    if (**text == '"') {
-        if (!summary_parse_uint(text, &uval)) {
-            return 0;
-        }
-        *value = (int64_t)uval;
-        return 1;
-    }
-    if (summary_parse_bool(text, &bval)) {
-        *value = bval ? 1 : 0;
-        return 1;
-    }
-
-    return summary_parse_number(text, value);
-}
-
-/* Returns 0 when the PLL object must not be parsed further. */
-static int summary_parse_pll_key(const char **cursor, const char *key,
-                                 struct summary_clock_entry *entry)
-{
-    struct summary_pll_field *field;
-    char str_buf[96];
-    bool bval;
-    int ok;
-
-    if (ckc_app_str_equal(key, "enable")) {
-        ok = summary_parse_bool(cursor, &bval);
-        if (ok) {
-            entry->enable = bval;
-            entry->has_enable = true;
-        }
-        return ok;
-    }
-
-    if (ckc_app_str_equal(key, "rate")) {
-        ok = **cursor == '"' ? summary_parse_string(cursor, str_buf, sizeof(str_buf)) &&
-                                   !ckc_app_parse_rate(str_buf, &entry->pll_rate)
-                             : summary_parse_number(cursor, &entry->pll_rate);
-        if (ok) {
-            entry->pll_has_rate = true;
-        }
-        return ok;
-    }
-
-    if (entry->num_pll_fields == SUMMARY_PLL_FIELDS_MAX) {
-        return 0;
-    }
-    field = &entry->pll_fields[entry->num_pll_fields];
-    snprintf(field->name, sizeof(field->name), "%s", key);
-    ok = summary_parse_value(cursor, &field->value);
-    if (ok) {
-        entry->num_pll_fields++;
-    }
-
-    return ok;
-}
-
-/* Body of "pll": { ... }; cursor points just after the opening brace. */
-static const char *summary_parse_pll_object(const char *cursor, struct summary_clock_entry *entry)
-{
-    char key[24];
-    int32_t depth = 1;
-
-    entry->has_pll = true;
-
-    while (*cursor != '\0' && depth > 0) {
-        summary_skip_space(&cursor);
-        if (*cursor == '\0') {
-            break;
-        }
-
-        if (*cursor == '{') {
-            depth++;
-            cursor++;
-        } else if (*cursor == '}') {
-            depth--;
-            cursor++;
-        } else if (*cursor == '"') {
-            if (!summary_parse_string(&cursor, key, sizeof(key))) {
-                break;
-            }
-            summary_skip_space(&cursor);
-            if (*cursor != ':') {
-                break;
-            }
-            cursor++;
-            summary_skip_space(&cursor);
-            if (!summary_parse_pll_key(&cursor, key, entry)) {
-                break;
-            }
-        } else {
-            cursor++;
-        }
-    }
-
-    return cursor;
 }
 
 static int summary_clock_in_subsystem(enum ckc_node_id node_id, enum ckc_sfr_block_id block_id)
@@ -613,154 +321,260 @@ static int summary_apply_clock_entry(const struct summary_clock_entry *entry)
     return ret;
 }
 
-static int summary_parse_node_ref(const char **cursor, const char *what, enum ckc_node_id *node_id)
+/* Hz, or a string with a unit such as "24MHz" */
+static int summary_read_rate(struct summary_json *json, int64_t *rate)
 {
-    char node_buf[96];
+    char buf[96];
+    int ret;
 
-    if (!summary_parse_string(cursor, node_buf, sizeof(node_buf))) {
-        return -EINVAL;
+    if (!summary_json_is(json, '"')) {
+        return summary_json_read_number(json, 0, INT64_MAX, rate);
     }
 
-    if (ckc_app_lookup_node(node_buf, node_id)) {
-        printf("error: unknown %s '%s'\r\n", what, node_buf);
+    ret = summary_json_read_string(json, buf, sizeof(buf));
+    if (!ret && ckc_app_parse_rate(buf, rate)) {
+        printf("error: invalid rate '%s'\r\n", buf);
+        ret = -EINVAL;
+    }
+
+    return ret;
+}
+
+static int summary_read_node(struct summary_json *json, const char *what,
+                             enum ckc_node_id *node_id)
+{
+    char buf[96];
+    int ret;
+
+    ret = summary_json_read_string(json, buf, sizeof(buf));
+    if (!ret && ckc_app_lookup_node(buf, node_id)) {
+        printf("error: unknown %s '%s'\r\n", what, buf);
+        ret = -ENOENT;
+    }
+
+    return ret;
+}
+
+static int summary_read_u32(struct summary_json *json, uint32_t *value)
+{
+    int64_t num = 0;
+    int ret;
+
+    ret = summary_json_read_number(json, 0, UINT32_MAX, &num);
+    *value = (uint32_t)num;
+
+    return ret;
+}
+
+/* Keys that no one asks for, such as a note, do no harm, but a misspelled one should be seen. */
+static int summary_skip_unknown(struct summary_json *json, const char *key)
+{
+    printf("warning: key '%s' is not known and has no effect\r\n", key);
+
+    return summary_json_skip(json);
+}
+
+/* A field of the PLL configuration: a number, or true or false */
+static int summary_read_pll_field(struct summary_json *json, const char *name,
+                                  struct summary_clock_entry *entry)
+{
+    struct summary_pll_field *field;
+    bool flag;
+    int ret;
+
+    if (entry->num_pll_fields == SUMMARY_PLL_FIELDS_MAX) {
+        return summary_json_error(json, "too many pll fields");
+    }
+    field = &entry->pll_fields[entry->num_pll_fields++];
+    snprintf(field->name, sizeof(field->name), "%s", name);
+
+    if (summary_json_is(json, 't') || summary_json_is(json, 'f')) {
+        ret = summary_json_read_bool(json, &flag);
+        field->value = !ret && flag;
+        return ret;
+    }
+
+    return summary_json_read_number(json, INT64_MIN, INT64_MAX, &field->value);
+}
+
+static int summary_read_pll(struct summary_json *json, struct summary_clock_entry *entry)
+{
+    char key[SUMMARY_KEY_MAX];
+    int ret;
+
+    entry->has_pll = true;
+
+    for (ret = summary_json_enter(json, '{'); !ret;) {
+        ret = summary_json_next(json, '}');
+        if (ret <= 0) {
+            break;
+        }
+        ret = summary_json_read_key(json, key, sizeof(key));
+        if (ret) {
+            break;
+        }
+
+        if (ckc_app_str_equal(key, "enable")) {
+            entry->has_enable = true;
+            ret = summary_json_read_bool(json, &entry->enable);
+        } else if (ckc_app_str_equal(key, "rate")) {
+            entry->pll_has_rate = true;
+            ret = summary_read_rate(json, &entry->pll_rate);
+        } else {
+            ret = summary_read_pll_field(json, key, entry);
+        }
+    }
+
+    return ret;
+}
+
+static int summary_read_clock_value(struct summary_json *json, const char *key,
+                                    struct summary_clock_entry *entry)
+{
+    if (ckc_app_str_equal(key, "node")) {
+        entry->has_node = true;
+        return summary_read_node(json, "clock", &entry->id);
+    }
+    if (ckc_app_str_equal(key, "parent")) {
+        entry->has_parent = true;
+        return summary_read_node(json, "parent", &entry->parent_id);
+    }
+    if (ckc_app_str_equal(key, "rate")) {
+        entry->has_rate = true;
+        return summary_read_rate(json, &entry->rate);
+    }
+    if (ckc_app_str_equal(key, "mux")) {
+        entry->has_mux = true;
+        return summary_read_u32(json, &entry->mux);
+    }
+    if (ckc_app_str_equal(key, "div")) {
+        entry->has_div = true;
+        return summary_read_u32(json, &entry->div);
+    }
+    if (ckc_app_str_equal(key, "enable")) {
+        entry->has_enable = true;
+        return summary_json_read_bool(json, &entry->enable);
+    }
+    if (ckc_app_str_equal(key, "pll")) {
+        return summary_read_pll(json, entry);
+    }
+
+    return summary_skip_unknown(json, key);
+}
+
+/* { "node": ..., ... }, applied when all of it is read */
+static int summary_load_clock(struct summary_json *json, enum ckc_sfr_block_id block_id)
+{
+    struct summary_clock_entry entry = { 0 };
+    char key[SUMMARY_KEY_MAX];
+    int ret;
+
+    for (ret = summary_json_enter(json, '{'); !ret;) {
+        ret = summary_json_next(json, '}');
+        if (ret <= 0) {
+            break;
+        }
+        ret = summary_json_read_key(json, key, sizeof(key));
+        ret = ret ? ret : summary_read_clock_value(json, key, &entry);
+    }
+    if (ret) {
+        return ret;
+    }
+
+    if (!entry.has_node) {
+        return summary_json_error(json, "clock entry missing node");
+    }
+    if (!summary_clock_in_subsystem(entry.id, block_id)) {
+        printf("error: node '%s' is not in target subsystem\r\n", summary_name(entry.id));
         return -ENOENT;
     }
 
-    return 0;
+    return summary_apply_clock_entry(&entry);
 }
 
-/* The value of an unknown key is left to the caller, which skips it character by character. */
-static int summary_parse_clock_key(const char **cursor, const char *key,
-                                   struct summary_clock_entry *entry)
+/* { "offset": ..., "value": ... } */
+static int summary_load_register(struct summary_json *json, enum ckc_sfr_block_id block_id)
 {
-    char rate_buf[96];
-    int ret = 0;
+    char key[SUMMARY_KEY_MAX];
+    bool has_offset = false;
+    bool has_value = false;
+    uint32_t offset = 0;
+    uint32_t value = 0;
+    int ret;
 
-    if (ckc_app_str_equal(key, "node")) {
-        ret = summary_parse_node_ref(cursor, "clock", &entry->id);
-        if (!ret) {
-            entry->has_node = true;
+    for (ret = summary_json_enter(json, '{'); !ret;) {
+        ret = summary_json_next(json, '}');
+        if (ret <= 0) {
+            break;
         }
-    } else if (ckc_app_str_equal(key, "parent")) {
-        ret = summary_parse_node_ref(cursor, "parent", &entry->parent_id);
-        if (!ret) {
-            entry->has_parent = true;
+        ret = summary_json_read_key(json, key, sizeof(key));
+        if (ret) {
+            break;
         }
-    } else if (ckc_app_str_equal(key, "rate") && **cursor == '"') {
-        if (!summary_parse_string(cursor, rate_buf, sizeof(rate_buf))) {
-            ret = -EINVAL;
-        } else if (ckc_app_parse_rate(rate_buf, &entry->rate)) {
-            printf("error: invalid rate '%s'\r\n", rate_buf);
-            ret = -EINVAL;
+
+        if (ckc_app_str_equal(key, "offset")) {
+            has_offset = true;
+            ret = summary_read_u32(json, &offset);
+        } else if (ckc_app_str_equal(key, "value")) {
+            has_value = true;
+            ret = summary_read_u32(json, &value);
         } else {
-            entry->has_rate = true;
+            ret = summary_skip_unknown(json, key);
         }
-    } else if (ckc_app_str_equal(key, "rate")) {
-        entry->has_rate = summary_parse_number(cursor, &entry->rate);
-        ret = entry->has_rate ? 0 : -EINVAL;
-    } else if (ckc_app_str_equal(key, "mux")) {
-        entry->has_mux = summary_parse_uint(cursor, &entry->mux);
-        ret = entry->has_mux ? 0 : -EINVAL;
-    } else if (ckc_app_str_equal(key, "div")) {
-        entry->has_div = summary_parse_uint(cursor, &entry->div);
-        ret = entry->has_div ? 0 : -EINVAL;
-    } else if (ckc_app_str_equal(key, "enable")) {
-        entry->has_enable = summary_parse_bool(cursor, &entry->enable);
-        ret = entry->has_enable ? 0 : -EINVAL;
-    } else if (ckc_app_str_equal(key, "pll")) {
-        if (**cursor != '{') {
-            printf("error: pll must be an object\r\n");
-            ret = -EINVAL;
-        } else {
-            *cursor = summary_parse_pll_object(*cursor + 1, entry);
-        }
+    }
+    if (ret) {
+        return ret;
+    }
+    if (!has_offset || !has_value) {
+        return summary_json_error(json, "register entry missing offset/value");
+    }
+
+    ret = ckc_write_sfr(block_id, offset, value);
+    if (ret) {
+        printf("error: cannot write register offset 0x%x (%d)\r\n", (unsigned)offset, ret);
     }
 
     return ret;
 }
 
-static void summary_reset_entry(struct summary_clock_entry *entry)
+/* Call load for each element of an array of the outermost object; the array may be missing. */
+static int summary_load_list(struct summary_json *json, const char *key,
+                             enum ckc_sfr_block_id block_id,
+                             int (*load)(struct summary_json *json, enum ckc_sfr_block_id block_id))
 {
-    memset(entry, 0, sizeof(*entry));
-    entry->enable = true;
-}
+    int ret;
 
-/* "clocks": [ { "node": ..., ... }, ... ]; each entry is applied when its object closes. */
-static int summary_apply_clocks(const char *text, enum ckc_sfr_block_id block_id)
-{
-    const char *cursor = summary_find_key(text, "clocks");
-    struct summary_clock_entry entry;
-    char key[24];
-    int ret = 0;
-
-    if (!cursor) {
-        return 0;
+    ret = summary_json_find(json, key);
+    if (ret <= 0) {
+        return ret;
     }
 
-    cursor = strchr(cursor, '[');
-    if (!cursor) {
-        printf("error: malformed clocks array\r\n");
-        return -EINVAL;
-    }
-
-    summary_reset_entry(&entry);
-
-    while (!ret && *cursor != '\0' && *cursor != ']') {
-        if (*cursor == '{') {
-            summary_reset_entry(&entry);
-            cursor++;
-        } else if (*cursor == '}') {
-            if (!entry.has_node) {
-                printf("error: clock entry missing node\r\n");
-                ret = -EINVAL;
-            } else if (!summary_clock_in_subsystem(entry.id, block_id)) {
-                printf("error: node '%s' is not in target subsystem\r\n", summary_name(entry.id));
-                ret = -ENOENT;
-            } else {
-                ret = summary_apply_clock_entry(&entry);
-            }
-            cursor++;
-        } else if (*cursor == '"') {
-            if (!summary_parse_string(&cursor, key, sizeof(key))) {
-                ret = -EINVAL;
-                continue;
-            }
-            summary_skip_space(&cursor);
-            if (*cursor != ':') {
-                ret = -EINVAL;
-                continue;
-            }
-            cursor++;
-            summary_skip_space(&cursor);
-            ret = summary_parse_clock_key(&cursor, key, &entry);
-        } else {
-            cursor++;
+    for (ret = summary_json_enter(json, '['); !ret;) {
+        ret = summary_json_next(json, ']');
+        if (ret <= 0) {
+            break;
         }
+        ret = load(json, block_id);
     }
 
     return ret;
 }
 
-static int summary_parse_subsystem(const char *text, enum ckc_sfr_block_id *block_id)
+static int summary_load_subsystem(struct summary_json *json, enum ckc_sfr_block_id *block_id)
 {
-    const char *cursor = summary_find_key(text, "subsystem");
-    char subsys[32];
-    int ret = -EINVAL;
+    char name[32];
+    int ret;
 
-    if (!cursor) {
+    ret = summary_json_find(json, "subsystem");
+    if (!ret) {
         printf("error: json missing required subsystem field\r\n");
         return -EINVAL;
     }
 
-    cursor++;
-    if (!summary_parse_string(&cursor, subsys, sizeof(subsys))) {
-        printf("error: malformed subsystem field\r\n");
-    } else if (subsys[0] == '\0') {
-        printf("error: json subsystem must not be empty\r\n");
-    } else if (ckc_app_lookup_sfr_block(subsys, block_id)) {
-        printf("error: json subsystem '%s' is unknown\r\n", subsys);
-    } else {
-        ret = 0;
+    ret = ret < 0 ? ret : summary_json_read_string(json, name, sizeof(name));
+    if (!ret && ckc_app_lookup_sfr_block(name, block_id)) {
+        printf("error: json subsystem '%s' is unknown\r\n", name);
+        ret = -EINVAL;
     }
 
     return ret;
@@ -768,6 +582,7 @@ static int summary_parse_subsystem(const char *text, enum ckc_sfr_block_id *bloc
 
 int summary_load_json(const char *path, enum ckc_sfr_block_id *block_id, const char **title)
 {
+    struct summary_json json;
     char *data = NULL;
     size_t size = 0;
     int ret;
@@ -777,22 +592,13 @@ int summary_load_json(const char *path, enum ckc_sfr_block_id *block_id, const c
         return ret;
     }
 
-    ret = summary_parse_subsystem(data, block_id);
-    if (ret) {
-        goto out_free;
-    }
-
-    ret = summary_apply_registers(data, *block_id);
-    if (ret) {
-        goto out_free;
-    }
-
-    ret = summary_apply_clocks(data, *block_id);
+    ret = summary_json_init(&json, data);
+    ret = ret ? ret : summary_load_subsystem(&json, block_id);
+    ret = ret ? ret : summary_load_list(&json, "registers", *block_id, summary_load_register);
+    ret = ret ? ret : summary_load_list(&json, "clocks", *block_id, summary_load_clock);
     if (!ret) {
         *title = ckc_app_sfr_block_title(*block_id);
     }
-
-out_free:
     free(data);
 
     return ret;

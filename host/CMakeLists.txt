@@ -20,7 +20,7 @@ if(NOT CLOCK_TOOLS)
     return()
 endif()
 
-file(GLOB _sources CONFIGURE_DEPENDS *.c ${_target_dir}/*.c)
+clock_glob_sources(_sources ${_target_dir} ${CMAKE_CURRENT_SOURCE_DIR})
 list(FILTER _sources EXCLUDE REGEX "/(ckc|rst)_sim_[a-z]+\\.c$")
 
 # The tool API is a part of the driver as far as its headers go: it reads the clock tree directly.

@@ -36,3 +36,16 @@ if(CLOCK_TOOLS AND EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/${CLOCK_TARGET_DIR}/test_c
     target_link_libraries(test_ckc_tool PRIVATE ckc_tool)
     add_test(NAME ckc_tool COMMAND test_ckc_tool)
 endif()
+
+# What ckc-summary makes of its input files; the same for every chip.
+if(CLOCK_TOOLS)
+    add_executable(test_summary_json
+        test_summary_json.c
+        ${PROJECT_SOURCE_DIR}/tools/ckc-summary/summary_json.c
+    )
+    target_include_directories(test_summary_json PRIVATE
+        . ${PROJECT_SOURCE_DIR}/tools/ckc-summary
+    )
+    target_link_libraries(test_summary_json PRIVATE ckc_app)
+    add_test(NAME summary_json COMMAND test_summary_json)
+endif()

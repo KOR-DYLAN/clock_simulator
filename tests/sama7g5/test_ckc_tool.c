@@ -65,6 +65,16 @@ static void test_setup(void)
     }
 }
 
+/* The fastest PLL rate that a divisor brings to 48 MHz: 8 * 48, below the limit of 416 MHz */
+static void test_setup_pll_rate(void)
+{
+    enum ckc_node_id pll_id;
+
+    ckc_sim_reset();
+    CHECK_OK(ckc_setup_clock(CKC_GCLK_FLEXCOM0, 48000000, &pll_id));
+    CHECK_RATE(CKC_SYSPLL, 384000000);
+}
+
 /* A PLL that feeds the CPU is changed behind the back of the CPU. */
 static void test_setup_running_cpu(void)
 {
@@ -124,6 +134,7 @@ int main(void)
     ckc_init();
 
     test_setup();
+    test_setup_pll_rate();
     test_setup_running_cpu();
     test_setup_pll_then_leaf();
     test_dump();

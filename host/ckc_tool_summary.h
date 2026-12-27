@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
-/* Clock tree listing: the part each chip adds to ckc_tool_summary.c. */
+/* Clock tree listing: the part each chip adds to ckc_host_summary.c. */
 
 #ifndef CKC_TOOL_SUMMARY_H
 #define CKC_TOOL_SUMMARY_H
