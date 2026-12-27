@@ -1,0 +1,21 @@
+# Kernel style with 4 spaces and 100 columns. The register and node tables are aligned by hand:
+# keep them out of a mass reformat.
+BasedOnStyle: LLVM
+IndentWidth: 4
+ContinuationIndentWidth: 4
+UseTab: Never
+ColumnLimit: 100
+BreakBeforeBraces: Linux
+IndentCaseLabels: false
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+AllowShortFunctionsOnASingleLine: None
+AlignConsecutiveMacros: true
+AlignEscapedNewlines: DontAlign
+AlignTrailingComments: true
+BreakStringLiterals: false
+Cpp11BracedListStyle: false
+PointerAlignment: Right
+ReflowComments: false
+SortIncludes: Never
+SpaceAfterCStyleCast: false
