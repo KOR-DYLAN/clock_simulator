@@ -2,8 +2,11 @@
 /*
  * Reset API of the driver: the software resets and the clock masks of the modules.
  *
- * A node is a module. It has a reset, a clock mask or both, mostly as the same bit of two registers.
- * The clocks themselves are in ckc.h. Both share the lock of ckc_set_lock_ops().
+ * A node is a module. It has a reset, a clock mask or both, mostly as the same bit of two
+ * registers. The clocks themselves are in ckc.h. Both share the lock of ckc_set_lock_ops().
+ *
+ * Each function switches one module, and nothing else. When the data sheet asks for an order of
+ * several steps, the caller keeps it, or uses the functions of the chip that do so, if it has them.
  *
  * Functions returning int give 0 on success or one of these codes:
  *
