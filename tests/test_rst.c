@@ -28,6 +28,7 @@ struct rst_sample {
  * block whose reset register does not read back as written, and RST_KEPT_VALUE all resets released.
  * RST_FIRST_SINGLE is the first node that is a bit of its own. The nodes before it stand for
  * several bits, which may be those of other nodes too, and have a test of the chip.
+ * RST_HAS_WARM_RESET tells that the chip has warm resets, with a test of their own.
  */
 #include "test_rst_samples.h"
 
@@ -317,6 +318,19 @@ static void test_bad_arguments(void)
     CHECK_EQ(num_locks, 0);
 }
 
+#ifndef RST_HAS_WARM_RESET
+static void test_no_warm_reset(void)
+{
+    int id;
+
+    num_locks = 0;
+    for (id = -1; id <= NUM_RST_WARM_RESET; id++) {
+        CHECK_EQ(rst_run_warm_reset((enum rst_warm_reset_id)id), -EOPNOTSUPP);
+    }
+    CHECK_EQ(num_locks, 0);
+}
+#endif
+
 #ifdef RST_SLOW_SAMPLE
 static const struct rst_sample *stuck_sample;
 
@@ -359,6 +373,9 @@ int main(void)
     test_clock_samples();
     test_nodes_independent();
     test_bad_arguments();
+#ifndef RST_HAS_WARM_RESET
+    test_no_warm_reset();
+#endif
 #ifdef RST_SLOW_SAMPLE
     test_slow_release();
 #endif

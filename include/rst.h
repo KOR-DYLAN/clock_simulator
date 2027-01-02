@@ -15,11 +15,12 @@
  * Functions returning int give 0 on success or one of these codes, or one of ckc.h when a clock of
  * the module could not be switched:
  *
- *   -EINVAL  bad argument, such as a NULL pointer
- *   -ENOENT  no such node, or the node does not have this control
- *   -EBUSY   the hardware did not answer in time; rst_node.h tells how to go on with a sub-system
- *   -EPERM   another node has to change first; see rst_node.h
- *   -EIO     a register did not read back as written (CONFIG_MMIO_READBACK)
+ *   -EINVAL      bad argument, such as a NULL pointer
+ *   -ENOENT      no such node, or the node does not have this control
+ *   -EBUSY       the hardware did not answer in time; rst_node.h tells how to go on
+ *   -EPERM       another node has to change first; see rst_node.h
+ *   -EIO         a register did not read back as written (CONFIG_MMIO_READBACK)
+ *   -EOPNOTSUPP  not supported by this chip
  */
 
 #ifndef RST_H
@@ -56,6 +57,22 @@ int rst_get_state(enum rst_node_id node_id, bool *asserted);
  */
 int rst_set_clock(enum rst_node_id node_id, bool enable);
 int rst_get_clock(enum rst_node_id node_id, bool *enable);
+
+enum rst_warm_reset_id {
+    RST_WARM_RESET_KEEP_SAFETY, /* blocks for functional safety keep running; see rst_node.h */
+    RST_WARM_RESET_ALL,         /* those are reset too */
+
+    NUM_RST_WARM_RESET
+};
+
+/*
+ * Reset the application processor with its sub-systems, and wait until it has started again.
+ *
+ * Only for a chip with a further processor that keeps running, and only that one may call it. What
+ * it has to do before is in rst_node.h. After an error, call the function again: it starts from the
+ * beginning. Other chips give -EOPNOTSUPP.
+ */
+int rst_run_warm_reset(enum rst_warm_reset_id warm_reset_id);
 
 #ifdef CONFIG_NODE_NAMES
 const char *rst_get_name(enum rst_node_id node_id);
