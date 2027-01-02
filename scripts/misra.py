@@ -47,10 +47,13 @@ def chips():
 
 
 def driver_dirs(chip):
-    """Directories of the driver for a chip: those of the chip, of its family, then common/"""
-    family = ROOT / "drivers/ckc" / chip / "family"
-    names = [chip, *(family.read_text().split() if family.is_file() else []), "common"]
-    return [d for n in names for d in sorted((ROOT / "drivers/ckc" / n).rglob("*")) if d.is_dir()]
+    """Directories of the driver for a chip: its own, those of its models, then common/"""
+    top = ROOT / "drivers/ckc"
+    models = top / chip / "models"
+    names = ["include", *models.read_text().split()] if models.is_file() else []
+    return [*(d for d in sorted((top / chip).rglob("*")) if d.is_dir()),
+            *(top / "model" / n for n in names),
+            *(top / "common" / t for t in ("node", "ctrl", "mmio"))]
 
 
 def sources(chip):

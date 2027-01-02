@@ -2,11 +2,11 @@
 #
 # Host side of the drivers: simulated registers and the tool API (ckc_tool.h).
 
-# The directory of the chip, then the one of its family if there is one
-set(_target_dirs)
-foreach(_part ${CLOCK_TARGET_DIR} ${CLOCK_FAMILY_DIR})
-    list(APPEND _target_dirs ${CMAKE_CURRENT_SOURCE_DIR}/${_part})
-endforeach()
+# The directory of the chip, then model/ if the chip uses modules of drivers/ckc/model/
+set(_target_dirs ${CMAKE_CURRENT_SOURCE_DIR}/${CLOCK_TARGET_DIR})
+if(CLOCK_MODELS)
+    list(APPEND _target_dirs ${CMAKE_CURRENT_SOURCE_DIR}/model)
+endif()
 
 # The simulated registers take the place of ckc_mmio.c inside the driver library.
 if(CLOCK_SIMULATION)

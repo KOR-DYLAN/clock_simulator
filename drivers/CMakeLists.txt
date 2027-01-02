@@ -1,28 +1,37 @@
 # SPDX-License-Identifier: BSD-3-Clause
 #
-# The board needs include/ and drivers/ only. The driver is split into common/ and one directory per
-# chipset. Both of them have a directory for each kind of hardware (pll, mux, div, gate, clock, osc,
-# reset), with one below it for a model that has files of its own, and node, ctrl and mmio for what
-# all of them need. Every directory is found by itself. Files of the clock API start with ckc_, those
-# of the reset API with rst_; the registers below them are shared. A file of the chipset takes the
-# place of the file with the same name in common/, in whatever directory it is. A family of chipsets
-# may have a directory as well; its files come after those of the chipset and before common/ (see
-# options.cmake).
+# The board needs include/ and drivers/ only. The driver has three parts:
+#
+#   <chip>/   the tables of the chip, and control code that no other chip could use
+#   model/    modules, one directory for each kind of hardware, that the chip picks in its file models
+#   common/   what does not depend on the hardware: the API, the search of the clock tree, and the
+#             access to registers and tables
+#
+# A file takes the place of the file with the same name in a later part. Files of the clock API start
+# with ckc_, those of the reset API with rst_; the registers below them are shared.
 
+set(_include_dirs ${CMAKE_CURRENT_SOURCE_DIR}/ckc/${CLOCK_TARGET_DIR}/include)
 set(_dirs)
-set(_include_dirs)
-foreach(_part ${CLOCK_TARGET_DIR} ${CLOCK_FAMILY_DIR} common)
-    if(IS_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/ckc/${_part}/include)
-        list(APPEND _include_dirs ${CMAKE_CURRENT_SOURCE_DIR}/ckc/${_part}/include)
+file(GLOB_RECURSE _chip_dirs CONFIGURE_DEPENDS LIST_DIRECTORIES true
+    ${CMAKE_CURRENT_SOURCE_DIR}/ckc/${CLOCK_TARGET_DIR}/*
+)
+foreach(_dir ${_chip_dirs})
+    if(IS_DIRECTORY ${_dir} AND NOT _dir IN_LIST _include_dirs)
+        list(APPEND _dirs ${_dir})
     endif()
-    file(GLOB_RECURSE _found CONFIGURE_DEPENDS LIST_DIRECTORIES true
-        ${CMAKE_CURRENT_SOURCE_DIR}/ckc/${_part}/*
-    )
-    foreach(_dir ${_found})
-        if(IS_DIRECTORY ${_dir} AND NOT _dir IN_LIST _include_dirs)
-            list(APPEND _dirs ${_dir})
-        endif()
-    endforeach()
+endforeach()
+foreach(_model ${CLOCK_MODELS})
+    set(_dir ${CMAKE_CURRENT_SOURCE_DIR}/ckc/model/${_model})
+    if(NOT IS_DIRECTORY ${_dir})
+        message(FATAL_ERROR "${CLOCK_TARGET_DIR}/models: there is no model '${_model}'")
+    endif()
+    list(APPEND _dirs ${_dir})
+endforeach()
+if(CLOCK_MODELS)
+    list(APPEND _include_dirs ${CMAKE_CURRENT_SOURCE_DIR}/ckc/model/include)
+endif()
+foreach(_topic node ctrl mmio)
+    list(APPEND _dirs ${CMAKE_CURRENT_SOURCE_DIR}/ckc/common/${_topic})
 endforeach()
 
 clock_glob_sources(_sources ${_dirs})

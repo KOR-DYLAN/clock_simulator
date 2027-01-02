@@ -58,22 +58,32 @@ Board Build에 Driver의 Source Code를 직접 넣을 때 쓰는 정의다. CMak
 
 ## Driver 구조
 
-Driver는 공통 코드(`common/`)와 Chipset별 코드(`<chip>/`)로 나누고, 그 안을 다시 하드웨어 종류별로
-나눈다. 없는 종류의 Directory는 만들지 않는다.
+Driver는 세 부분이다.
 
-| `drivers/ckc/` 아래 | `common/` | `<chip>/` |
-| --- | --- | --- |
-| `include/` | | Node 번호, Register Block 번호, Bus View, PLL 설정 struct |
-| `node/` | Node Table 조회: Node, Parent, Register 주소 | Clock Tree 전체를 담은 Constant Table, Node 종류 |
-| `pll/` | PLL 함수 선언 | PLL 공통 순서, 계산과 Register 사양. PLL Model이 여러 개면 `pll/<model>/`로 나눈다 |
-| `mux/`, `div/`, `gate/` | | Source 선택, Divider, gate를 따로 다루는 코드 |
-| `clock/` | mux, Divider, gate가 합쳐진 Clock의 함수 선언, Source와 Divider 선택, 주파수 한계 검사 | 그런 Clock의 Register 제어와 변경 순서 |
-| `osc/` | Oscillator 함수 선언 | Oscillator와 Clock Input |
-| `reset/` | Reset과 Clock Mask의 제어 | 읽은 값이 쓴 값과 다른 Reset Register |
-| `ctrl/` | 공개 API, Argument 검사, Lock, Tree 탐색, 주파수 요청 | |
-| `mmio/` | Register 접근, Field 변경, 완료 대기 | Register Offset, Block 주소 |
+| `drivers/ckc/` 아래 | 내용 |
+| --- | --- |
+| `common/` | 하드웨어와 무관한 코드: 공개 API, Clock Tree 탐색, Table과 Register 접근 |
+| `model/` | 여러 Chipset이 골라 쓰는 하드웨어 Module. `pll/<model>/`, `mux/`, `div/`처럼 종류별로 나눈다. 제어 순서와 계산만 있고 Register Offset과 Bit는 없다. 필요할 때만 만든다 |
+| `<chip>/` | Chipset의 Table과 그 Chipset에서만 쓰는 제어 코드 |
 
-Clock API의 파일은 `ckc_`, Reset API의 파일은 `rst_`로 시작한다. Reset의 제어 코드는 모두 `common/reset/`에 있고,
+`common/`은 기능별로 나눈다.
+
+| `common/` 아래 | 내용 |
+| --- | --- |
+| `ctrl/` | Argument 검사, Lock, Tree 탐색, Source와 Divider 선택, 주파수 한계 검사, Reset과 Clock Mask. Chipset이나 Module이 구현할 함수의 선언(`ckc_ctrl.h`, `ckc_osc.h`, `ckc_pll.h`) |
+| `node/` | Node Table 조회: Node, Parent, Register 주소 |
+| `mmio/` | Register 접근, Field 변경, 완료 대기 |
+
+`<chip>/`의 Directory는 다음과 같다. 없는 종류는 만들지 않는다.
+
+| `<chip>/` 아래 | 내용 |
+| --- | --- |
+| `include/` | Node 번호, Register Block 번호, Bus View, PLL 설정 struct |
+| `node/` | Clock Tree 전체와 Reset을 담은 Constant Table, Node 종류 |
+| `mmio/` | Register Offset, Block 주소 |
+| `pll/`, `clock/`, `osc/` | PLL, mux·Divider·gate, Oscillator의 Register 제어. Module을 쓰는 Chipset은 Register Bit 정의와 그것을 Module에 넘기는 Table만 둔다 |
+
+Clock API의 파일은 `ckc_`, Reset API의 파일은 `rst_`로 시작한다. Reset의 제어 코드는 모두 `common/ctrl/`에 있고,
 Chipset은 `include/rst_node.h`(Module 목록)와 `node/rst_target_node.c`(Module마다 Reset Bit와 Clock Mask Bit)만 둔다. Reset Register를 읽은 값이 쓴 값과 다른
 Chipset만 `reset/rst_node_reg.c`를 따로 둔다.
 
@@ -82,9 +92,9 @@ Register를 다룬다. Chipset Directory에 공통 파일과 이름이 같은 �
 이 구조에 맞지 않는 Chipset은 `<chip>/ctrl/ckc_target.c`를 직접 두고 `ckc_target.h`를 구현하면 된다. CMake를
 쓰지 않는 Board Build에서도 이때는 공통 파일을 빼야 한다. `host/`에도 같은 규칙을 적용한다.
 
-Clock Controller가 비슷한 Chipset끼리는 코드를 함께 쓸 수 있다. 공유 코드를 `drivers/ckc/<family>/`에 같은 구조로 두고,
-Chipset의 `drivers/ckc/<chip>/family` 파일에 그 Directory 이름을 적는다. 파일은 Chipset, family, 공통 순서로 찾으며
-`host/<family>/`와 `tests/<family>/`에도 같은 규칙을 적용한다.
+Module을 쓰는 Chipset은 `drivers/ckc/<chip>/models`에 `model/` 아래의 Directory 이름을 한 줄에 하나씩 적는다.
+적힌 Directory만 Build에 들어간다. 같은 이름의 파일은 Chipset, Module, 공통 순서로 먼저 찾은 것을 쓴다. 이런 Chipset은
+`host/model/`과 `tests/model/`의 파일도 함께 쓴다.
 
 Chipset마다 다른 PLL 설정은 `drivers/ckc/<chip>/include/ckc_pll_config.h`의 `union ckc_pll_config`에
 정의한다. Tool은 이 struct를 직접 알지 못하며, `host/<chip>/ckc_tool_pll.c`의 Field Table을 통해 이름, 범위,

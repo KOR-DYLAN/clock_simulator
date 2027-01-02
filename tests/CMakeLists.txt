@@ -1,7 +1,10 @@
 # SPDX-License-Identifier: BSD-3-Clause
 
-# test_find(<variable> <file>): a test of the chip, else the one of its family, else nothing
-set(_target_dirs ${CLOCK_TARGET_DIR} ${CLOCK_FAMILY_DIR})
+# test_find(<variable> <file>): a test of the chip, else the one of model/, else nothing
+set(_target_dirs ${CLOCK_TARGET_DIR})
+if(CLOCK_MODELS)
+    list(APPEND _target_dirs model)
+endif()
 function(test_find out file)
     set(_found)
     foreach(_dir ${_target_dirs})
@@ -26,7 +29,7 @@ target_link_libraries(test_ckc_timeout PRIVATE ckc)
 add_test(NAME ckc_timeout COMMAND test_ckc_timeout)
 
 # The wait of the board build, which is not in the simulated driver.
-set(_mmio_dirs ${CLOCK_TARGET_DIR} ${CLOCK_FAMILY_DIR} common)
+set(_mmio_dirs ${CLOCK_TARGET_DIR} common)
 list(TRANSFORM _mmio_dirs PREPEND ${PROJECT_SOURCE_DIR}/drivers/ckc/)
 list(TRANSFORM _mmio_dirs APPEND /mmio)
 clock_glob_sources(_sources ${_mmio_dirs})

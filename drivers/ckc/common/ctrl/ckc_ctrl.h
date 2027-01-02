@@ -2,7 +2,7 @@
 /*
  * Clocks that select a source, divide it, switch it, or any of these.
  *
- * common/ctrl/ckc_target.c knows the tree and finds rates, common/clock/ckc_choice.c chooses a
+ * common/ctrl/ckc_target.c knows the tree and finds rates, common/ctrl/ckc_choice.c chooses a
  * source and a divisor and checks the limits. <chipset>/clock/ckc_target_ctrl.c knows the
  * registers.
  */
@@ -35,7 +35,7 @@ int64_t ckc_clock_get_rate_for(const struct ckc_clock *clk, const struct ckc_clo
 /* The same for a source of clk, which may be a PLL as well */
 int64_t ckc_clock_get_source_rate(const struct ckc_clock *clk, uint32_t sel);
 
-/* common/clock/ckc_choice.c */
+/* common/ctrl/ckc_choice.c */
 
 /* Can the hardware divide by div? */
 bool ckc_ctrl_can_divide(const struct ckc_clock *clk, uint32_t div);

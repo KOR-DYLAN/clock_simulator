@@ -27,11 +27,14 @@ if(NOT CLOCK_TARGET IN_LIST CLOCK_TARGETS)
 endif()
 string(TOLOWER "${CLOCK_TARGET}" CLOCK_TARGET_DIR)
 
-# A chip that shares code with others like it names their directory in drivers/ckc/<chip>/family.
-# That directory comes between the one of the chip and common/, here and in host/ and tests/.
-set(CLOCK_FAMILY_DIR)
-if(EXISTS ${CMAKE_CURRENT_LIST_DIR}/drivers/ckc/${CLOCK_TARGET_DIR}/family)
-    file(STRINGS ${CMAKE_CURRENT_LIST_DIR}/drivers/ckc/${CLOCK_TARGET_DIR}/family CLOCK_FAMILY_DIR)
+# A chip may be put together from modules in drivers/ckc/model/. Its file drivers/ckc/<chip>/models has
+# one of their directories per line. host/model/ and tests/model/ go with them.
+set(CLOCK_MODELS)
+if(EXISTS ${CMAKE_CURRENT_LIST_DIR}/drivers/ckc/${CLOCK_TARGET_DIR}/models)
+    file(STRINGS ${CMAKE_CURRENT_LIST_DIR}/drivers/ckc/${CLOCK_TARGET_DIR}/models CLOCK_MODELS)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+        ${CMAKE_CURRENT_LIST_DIR}/drivers/ckc/${CLOCK_TARGET_DIR}/models
+    )
 endif()
 
 option(CLOCK_SIMULATION       "Keep the registers in RAM instead of using the bus addresses" ON)
