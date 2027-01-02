@@ -43,6 +43,18 @@ target_include_directories(test_rst PRIVATE
 target_link_libraries(test_rst PRIVATE ckc)
 add_test(NAME rst COMMAND test_rst)
 
+# Start and stop of whole modules, for a chip that has them. The test looks at every register write.
+test_find(_source test_rst_module.c)
+if(_source)
+    add_executable(test_rst_module ${_source})
+    target_include_directories(test_rst_module PRIVATE
+        . ${_target_dirs} $<TARGET_PROPERTY:ckc,INCLUDE_DIRECTORIES>
+    )
+    target_link_libraries(test_rst_module PRIVATE ckc)
+    target_link_options(test_rst_module PRIVATE -Wl,--wrap=ckc_mmio_bus_write32)
+    add_test(NAME rst_module COMMAND test_rst_module)
+endif()
+
 # The tool API, for a chip that has a test of its clock setup.
 test_find(_source test_ckc_tool.c)
 if(CLOCK_TOOLS AND _source)

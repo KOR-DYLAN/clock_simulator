@@ -331,7 +331,8 @@ def is_interface(finding):
     rule, file, line, _ = finding
     if rule == "8.7":
         names = re.findall(r"\b(\w+)\(", source_line(file, line))
-        public = (ROOT / "include/ckc.h").read_text() + (ROOT / "include/rst.h").read_text()
+        headers = [*ROOT.glob("include/*.h"), *ROOT.glob("drivers/*/*/include/*.h")]
+        public = "".join(h.read_text() for h in headers)
         return bool(names) and re.search(rf"\b{names[0]}\(", public) is not None
     return rule in UNUSED and (file.startswith("include/") or "/include/" in file)
 
