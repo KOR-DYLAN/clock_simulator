@@ -19,7 +19,7 @@ DIST="${BUILD}/dist"
 
 CMAKE="${CMAKE:-cmake}"
 BUILD_TYPE="${BUILD_TYPE:-MinSizeRel}"
-CHIPS="$(cd "${ROOT}/drivers/ckc" && for d in */include; do [ ! -d "$d" ] || echo "${d%/include}"; done |
+CHIPS="$(cd "${ROOT}/drivers/ckc" && for f in */include/ckc_node.h; do [ ! -f "$f" ] || echo "${f%%/*}"; done |
     tr '[:lower:]' '[:upper:]' | xargs)"
 TARGETS="${TARGETS:-${CHIPS}}"
 NPROC="${NPROC:-$(nproc 2>/dev/null || echo 4)}"

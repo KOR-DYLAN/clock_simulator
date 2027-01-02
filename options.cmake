@@ -2,11 +2,13 @@
 #
 # Build options, included before project().
 
-# The chips are the directories of drivers/ckc/ beside common/, in upper case. The same directory
+# The chips are the directories of drivers/ckc/ with a node list, in upper case. The same directory
 # name is used in drivers/rst/, host/, tests/ and tools/ckc-summary/examples/.
-file(GLOB _dirs RELATIVE ${CMAKE_CURRENT_LIST_DIR}/drivers/ckc ${CMAKE_CURRENT_LIST_DIR}/drivers/ckc/*/include)
+file(GLOB _dirs RELATIVE ${CMAKE_CURRENT_LIST_DIR}/drivers/ckc
+    ${CMAKE_CURRENT_LIST_DIR}/drivers/ckc/*/include/ckc_node.h)
 set(CLOCK_TARGETS)
 foreach(_dir ${_dirs})
+    get_filename_component(_dir ${_dir} DIRECTORY)
     get_filename_component(_dir ${_dir} DIRECTORY)
     string(TOUPPER ${_dir} _dir)
     list(APPEND CLOCK_TARGETS ${_dir})
@@ -24,6 +26,13 @@ if(NOT CLOCK_TARGET IN_LIST CLOCK_TARGETS)
     message(FATAL_ERROR "CLOCK_TARGET='${CLOCK_TARGET}' is invalid. Select one of: ${CLOCK_TARGETS}")
 endif()
 string(TOLOWER "${CLOCK_TARGET}" CLOCK_TARGET_DIR)
+
+# A chip that shares code with others like it names their directory in drivers/ckc/<chip>/family.
+# That directory comes between the one of the chip and common/, here and in host/ and tests/.
+set(CLOCK_FAMILY_DIR)
+if(EXISTS ${CMAKE_CURRENT_LIST_DIR}/drivers/ckc/${CLOCK_TARGET_DIR}/family)
+    file(STRINGS ${CMAKE_CURRENT_LIST_DIR}/drivers/ckc/${CLOCK_TARGET_DIR}/family CLOCK_FAMILY_DIR)
+endif()
 
 option(CLOCK_SIMULATION       "Keep the registers in RAM instead of using the bus addresses" ON)
 option(CLOCK_TOOLS            "Build the tool API and the programs in tools/"                ON)

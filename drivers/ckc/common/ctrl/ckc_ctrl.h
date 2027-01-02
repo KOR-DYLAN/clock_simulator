@@ -2,8 +2,8 @@
 /*
  * Clocks that select a source, divide it, switch it, or any of these.
  *
- * common/ctrl/ckc_target.c knows the tree: it finds rates, chooses a source and a divisor and
- * checks the limits. <chipset>/ctrl/ckc_target_ctrl.c knows the registers.
+ * common/ctrl/ckc_target.c knows the tree and finds rates, common/ctrl/ckc_choice.c chooses a source
+ * and a divisor and checks the limits. <chipset>/ctrl/ckc_target_ctrl.c knows the registers.
  */
 
 #ifndef CKC_CTRL_H
@@ -34,11 +34,29 @@ int64_t ckc_clock_get_rate_for(const struct ckc_clock *clk, const struct ckc_clo
 /* The same for a source of clk, which may be a PLL as well */
 int64_t ckc_clock_get_source_rate(const struct ckc_clock *clk, uint32_t sel);
 
+/* common/ctrl/ckc_choice.c */
+
 /* Can the hardware divide by div? */
 bool ckc_ctrl_can_divide(const struct ckc_clock *clk, uint32_t div);
 
 /* Smallest divisor of the clock that brings src_rate down to rate, or 0 */
 uint32_t ckc_ctrl_find_div(const struct ckc_clock *clk, int64_t src_rate, int64_t rate);
+
+/* Source and divisor for a rate; flags are CKC_RATE_F_*, and ctrl becomes the current state */
+int ckc_ctrl_find_rate(const struct ckc_clock *clk, int64_t rate, uint32_t flags,
+                       struct ckc_ctrl *ctrl, struct ckc_ctrl_choice *choice);
+
+/* Divisor for a clock that moves to a source with src_rate */
+uint32_t ckc_ctrl_find_mux_div(const struct ckc_clock *clk, const struct ckc_ctrl *old,
+                               int64_t src_rate);
+
+/* Write a choice of ckc_ctrl_find_rate(), unless it is the current state */
+int ckc_ctrl_change(const struct ckc_clock *clk, const struct ckc_ctrl *old,
+                    const struct ckc_ctrl_choice *choice);
+
+/* The same for another choice: gets its rate and checks it against the limit of the clock */
+int ckc_ctrl_change_checked(const struct ckc_clock *clk, const struct ckc_ctrl *old,
+                            struct ckc_ctrl_choice *choice);
 
 /* <chipset>/ctrl/ckc_target_ctrl.c */
 

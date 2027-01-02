@@ -111,7 +111,7 @@ void ckc_sim_set_timeout_hook(ckc_sim_timeout_hook_t hook)
 
 bool ckc_sim_block_is_ram(uint32_t block_id)
 {
-#ifdef CKC_HOST_REGISTER_MODEL
+#if defined(CKC_HOST_REGISTER_MODEL) && !defined(CKC_HOST_REGISTER_MODEL_LOADABLE)
     return !ckc_sim_model_has_block((enum ckc_sfr_block_id)block_id);
 #else
     (void)block_id;

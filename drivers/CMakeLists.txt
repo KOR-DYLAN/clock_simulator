@@ -2,12 +2,17 @@
 #
 # The board needs include/ and drivers/ only. A driver is split into common/ and one directory per
 # chipset, and both of them by topic: node, pll, ctrl and mmio. A file of the chipset takes the
-# place of the file with the same name in common/.
+# place of the file with the same name in common/. A family of chipsets may have a directory as well;
+# its files come after those of the chipset and before common/ (see options.cmake).
 
 # clock_add_driver(<name> <topic>...)
 function(clock_add_driver name)
     set(_dirs)
-    foreach(_part ${CLOCK_TARGET_DIR} common)
+    set(_include_dirs)
+    foreach(_part ${CLOCK_TARGET_DIR} ${CLOCK_FAMILY_DIR} common)
+        if(IS_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/${name}/${_part}/include)
+            list(APPEND _include_dirs ${CMAKE_CURRENT_SOURCE_DIR}/${name}/${_part}/include)
+        endif()
         foreach(_topic ${ARGN})
             set(_dir ${CMAKE_CURRENT_SOURCE_DIR}/${name}/${_part}/${_topic})
             if(IS_DIRECTORY ${_dir})
@@ -24,7 +29,7 @@ function(clock_add_driver name)
 
     add_library(${name} STATIC ${_sources})
     target_include_directories(${name}
-        PUBLIC ${PROJECT_SOURCE_DIR}/include ${name}/${CLOCK_TARGET_DIR}/include
+        PUBLIC ${PROJECT_SOURCE_DIR}/include ${_include_dirs}
         PRIVATE ${_dirs}
     )
     target_compile_definitions(${name}

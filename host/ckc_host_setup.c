@@ -45,8 +45,8 @@ enum ckc_node_id ckc_setup_find_pll(enum ckc_node_id node_id)
     return CKC_INVALID_NODE_ID;
 }
 
-bool ckc_setup_pll_is_shared(enum ckc_node_id pll_id, enum ckc_node_id node_id,
-                             enum ckc_node_id other_id)
+bool ckc_setup_pll_has_users(enum ckc_node_id pll_id, enum ckc_node_id node_id,
+                             enum ckc_node_id other_id, bool (*is_idle)(enum ckc_node_id node_id))
 {
     enum ckc_node_id cur_id;
     uint32_t id;
@@ -58,12 +58,18 @@ bool ckc_setup_pll_is_shared(enum ckc_node_id pll_id, enum ckc_node_id node_id,
     for (id = 0; id < (uint32_t)NUM_CKC_NODE; id++) {
         cur_id = (enum ckc_node_id)id;
         if (cur_id != node_id && cur_id != other_id && ckc_setup_uses(cur_id, pll_id) &&
-            ckc_setup_is_on(cur_id)) {
+            ckc_setup_is_on(cur_id) && !(is_idle && is_idle(cur_id))) {
             return true;
         }
     }
 
     return false;
+}
+
+bool ckc_setup_pll_is_shared(enum ckc_node_id pll_id, enum ckc_node_id node_id,
+                             enum ckc_node_id other_id)
+{
+    return ckc_setup_pll_has_users(pll_id, node_id, other_id, NULL);
 }
 
 bool ckc_setup_is_reachable(enum ckc_node_id node_id, int64_t rate)
@@ -74,7 +80,8 @@ bool ckc_setup_is_reachable(enum ckc_node_id node_id, int64_t rate)
 }
 
 /* PLL rate that a divisor of the clock brings closest to rate */
-static bool ckc_setup_calc_pll_rate(const struct ckc_clock *clk, int64_t rate, bool fastest,
+static bool ckc_setup_calc_pll_rate(const struct ckc_clock *clk, int64_t rate,
+                                    const struct ckc_setup_ops *ops,
                                     struct ckc_setup_choice *choice)
 {
     struct ckc_rate_request request;
@@ -88,6 +95,9 @@ static bool ckc_setup_calc_pll_rate(const struct ckc_clock *clk, int64_t rate, b
     if (ckc_pll_get_max_rate(choice->pll_id, &max_rate)) {
         return false;
     }
+    if (ops->max_rate && ops->max_rate < max_rate) {
+        max_rate = ops->max_rate;
+    }
 
     for (div = 1; div <= CKC_SETUP_DIV_MAX && rate * div <= max_rate; div++) {
         request.rate = rate * div;
@@ -99,14 +109,15 @@ static bool ckc_setup_calc_pll_rate(const struct ckc_clock *clk, int64_t rate, b
         /* in whole Hz behind the divisor: less than that is not worth a faster PLL */
         error = request.rate / div - rate;
         error = error < 0 ? -error : error;
-        if (!choice->pll_rate || error < best_error || (fastest && error == best_error)) {
+        if (!choice->pll_rate || error < best_error || (ops->fastest && error == best_error)) {
             choice->pll_rate = rate * div;
             best_error = error;
         }
-        if (!best_error && !fastest) {
+        if (!best_error && !ops->fastest) {
             break;
         }
     }
+    choice->error = best_error;
     choice->exact = !best_error;
 
     return choice->pll_rate > 0;
@@ -125,12 +136,13 @@ int ckc_setup_choose_pll(enum ckc_node_id node_id, int64_t rate, const struct ck
         for (cur.sel = 0; cur.sel < clk->num_parents && !best->exact; cur.sel++) {
             cur.pll_id = ckc_clock_get_parent(clk, cur.sel);
             if (!ckc_setup_is_pll(cur.pll_id) || ckc_setup_is_on(cur.pll_id) != (running == 1) ||
-                ckc_setup_pll_is_shared(cur.pll_id, node_id, CKC_INVALID_NODE_ID) ||
+                ckc_setup_pll_has_users(cur.pll_id, node_id, CKC_INVALID_NODE_ID, ops->is_idle) ||
                 ops->prepare(cur.pll_id, node_id)) {
                 continue;
             }
-            if (ckc_setup_calc_pll_rate(clk, rate, ops->fastest, &cur) &&
-                (best->pll_id == CKC_INVALID_NODE_ID || cur.exact)) {
+            if (ckc_setup_calc_pll_rate(clk, rate, ops, &cur) &&
+                (best->pll_id == CKC_INVALID_NODE_ID || cur.exact ||
+                 (ops->closest && cur.error < best->error))) {
                 *best = cur;
             }
         }

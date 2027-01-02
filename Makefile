@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 
-# The directories of drivers/ckc/ beside common/, in upper case
-CHIPS       := $(shell ls -d drivers/ckc/*/include 2>/dev/null | cut -d/ -f3 | tr a-z A-Z)
+# The directories of drivers/ckc/ with a node list, in upper case
+CHIPS       := $(shell ls drivers/ckc/*/include/ckc_node.h 2>/dev/null | cut -d/ -f3 | tr a-z A-Z)
 TARGET      ?= $(firstword $(CHIPS))
 override TARGET := $(shell echo $(TARGET) | tr a-z A-Z)
 BUILD       ?= build/$(TARGET)

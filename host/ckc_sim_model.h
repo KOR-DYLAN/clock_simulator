@@ -4,7 +4,9 @@
  *
  * Optional. A chip with a model defines CKC_HOST_REGISTER_MODEL in ckc_host_target.h and has these
  * functions in host/<chipset>/ckc_sim_model.c. Every access of the driver then goes through them,
- * and a status wait succeeds only when the model shows the status.
+ * and a status wait succeeds only when the model shows the status. A model that keeps all of its state
+ * in the RAM of the blocks also defines CKC_HOST_REGISTER_MODEL_LOADABLE; a register dump can be
+ * loaded into it.
  */
 
 #ifndef CKC_SIM_MODEL_H

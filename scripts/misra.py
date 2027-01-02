@@ -30,7 +30,7 @@ TOPICS = ("include", "node", "pll", "ctrl", "mmio")
 # Two builds that together contain all lines: registers of a board, and access functions of the user
 CONFIGS = (("CONFIG_NODE_NAMES", "CONFIG_MMIO_READBACK"), ("CONFIG_MMIO_ACCESSORS",))
 
-# Rules about unused things. common/ serves all chips, so there each chip has to report them.
+# Rules about unused things. For a file that several chips share, each of them has to report them.
 UNUSED = {"2.3", "2.4", "2.5", "8.7"}
 
 KEYWORDS = {"if", "for", "while", "switch", "return", "sizeof", "defined"}
@@ -44,13 +44,15 @@ class Finding(tuple):
 
 
 def chips():
-    return sorted(p.parent.name for p in ROOT.glob("drivers/ckc/*/include"))
+    return sorted(p.parent.parent.name for p in ROOT.glob("drivers/ckc/*/include/ckc_node.h"))
 
 
 def driver_dirs(chip):
-    """Directories of both drivers for a chip, those of the chip before common/"""
+    """Directories of both drivers for a chip: those of the chip, of its family, then common/"""
+    family = ROOT / "drivers/ckc" / chip / "family"
+    names = [chip, *(family.read_text().split() if family.is_file() else []), "common"]
     parts = [ROOT / "drivers" / d / p / t
-             for d in ("ckc", "rst") for p in (chip, "common") for t in TOPICS]
+             for d in ("ckc", "rst") for p in names for t in TOPICS]
     return [p for p in parts if p.is_dir()]
 
 
@@ -336,7 +338,7 @@ def is_interface(finding):
 
 
 def is_everywhere(finding, results):
-    """common/ is unused only when no chip uses it, which takes the results of all chips."""
+    """Shared code is unused only when no chip uses it, which takes the results of all chips."""
     if set(results) != set(chips()):
         return False
     users = [r for c, r in results.items() if finding[1] in files_of(c)]
@@ -402,7 +404,7 @@ def main():
             if finding[0] in UNUSED:
                 if is_interface(finding):
                     continue
-                if "/common/" in finding[1] and not is_everywhere(finding, results):
+                if f"/{chip}/" not in finding[1] and not is_everywhere(finding, results):
                     continue
             name = find_exception(finding, rules)
             if name:

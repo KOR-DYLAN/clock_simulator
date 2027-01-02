@@ -45,7 +45,7 @@ $Dist    = Join-Path $Build "dist"
 
 if ($Targets.Count -eq 0) {
     $Targets = @(Get-ChildItem -Directory (Join-Path $RootDir "drivers\ckc") |
-        Where-Object { Test-Path (Join-Path $_.FullName "include") } |
+        Where-Object { Test-Path (Join-Path $_.FullName "include\ckc_node.h") } |
         ForEach-Object { $_.Name.ToUpperInvariant() })
 }
 
