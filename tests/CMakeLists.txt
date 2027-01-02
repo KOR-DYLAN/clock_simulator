@@ -71,6 +71,12 @@ if(_source AND _steps)
     add_test(NAME rst_subsys COMMAND test_rst_subsys)
 endif()
 
+# Automatic clock gating and clock monitors on a chip without them, and with a wrong id.
+add_executable(test_ckc_optional test_ckc_optional.c)
+target_include_directories(test_ckc_optional PRIVATE .)
+target_link_libraries(test_ckc_optional PRIVATE ckc)
+add_test(NAME ckc_optional COMMAND test_ckc_optional)
+
 # Automatic clock gating, for a chip that has it.
 test_find(_source test_ckc_auto_gate.c)
 test_find(_samples test_ckc_qch_samples.h)

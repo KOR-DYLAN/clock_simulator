@@ -5,12 +5,12 @@
  * Functions returning int give 0 on success or one of these codes:
  *
  *   -EINVAL      bad argument, such as a NULL pointer
- *   -ENOENT      no such node, or the node does not have this control
+ *   -ENOENT      no such node, Q-channel or monitor, or the node does not have this control
  *   -ENODEV      the node cannot use this parent
  *   -ERANGE      the value does not fit the register field, or the list is too short
  *   -EPERM       no source or PLL setting gives the rate
  *   -ESRCH       the rate search found no usable source
- *   -ENODATA     the clock has no rate
+ *   -ENODATA     the clock has no rate, or the monitor does not work
  *   -EBUSY       the hardware did not take over a value in time
  *   -EIO         a register did not read back as written (CONFIG_MMIO_READBACK)
  *   -EDOM        a PLL divider is outside the datasheet limits
@@ -28,8 +28,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "ckc_monitor_id.h"
 #include "ckc_node.h"
 #include "ckc_pll_config.h"
+#include "ckc_qch_id.h"
 
 #define CKC_GHZ(ghz) ((int64_t)((ghz) * 1000000000LL))
 #define CKC_MHZ(mhz) ((int64_t)((mhz) * 1000000LL))
@@ -113,5 +115,88 @@ int ckc_div_set_value(enum ckc_node_id node_id, uint32_t value);
 int ckc_div_get_value(enum ckc_node_id node_id, uint32_t *value);
 int ckc_gate_set_enable(enum ckc_node_id node_id, bool enable);
 int ckc_gate_get_enable(enum ckc_node_id node_id, bool *enable);
+
+/*
+ * Automatic gating: the hardware stops a clock while nothing needs it. It saves power only; a clock
+ * that is gated has the same rate. -EOPNOTSUPP tells that the chip or the clock does not have it.
+ *
+ * ckc_set_auto_gate() is for a gate, a mux or a divider. All the blocks behind it have to ask for
+ * the clock in hardware: one that cannot ask loses it. ckc_set_enable() goes back to switching by
+ * hand.
+ */
+int ckc_set_auto_gate(enum ckc_node_id node_id, bool enable);
+int ckc_get_auto_gate(enum ckc_node_id node_id, bool *enable);
+
+/*
+ * A Q-channel, by its id in ckc_qch_id.h of the chip, is a clock controller that asks one block
+ * whether its clock may stop, and waits for the answer. Such a clock is mostly no node.
+ *
+ * -EBUSY: the controller has not taken the mode yet, or the block needs its clock, which runs on.
+ */
+enum ckc_qch_mode {
+    CKC_QCH_RUN,  /* the clock always runs */
+    CKC_QCH_AUTO, /* the hardware stops it while the block is idle */
+    CKC_QCH_STOP, /* the clock stands, once the block has agreed */
+};
+
+/**
+ * struct ckc_qch_status - Signals of a Q-channel
+ * @active: The block needs the clock, or is going to
+ * @accepted: The clock runs; false: the block has agreed to a stop
+ * @denied: The block has refused the last request to stop
+ * @fault: An answer broke the rules of the Q-channel; always false on a chip that does not tell
+ */
+struct ckc_qch_status {
+    bool active;
+    bool accepted;
+    bool denied;
+    bool fault;
+};
+
+int ckc_qch_set_mode(enum ckc_qch_id qch_id, enum ckc_qch_mode mode);
+int ckc_qch_get_mode(enum ckc_qch_id qch_id, enum ckc_qch_mode *mode);
+
+/* Cycles that a block must have been idle before its clock stops in CKC_QCH_AUTO */
+int ckc_qch_set_delay(enum ckc_qch_id qch_id, uint32_t cycles);
+int ckc_qch_get_delay(enum ckc_qch_id qch_id, uint32_t *cycles);
+
+int ckc_qch_get_status(enum ckc_qch_id qch_id, struct ckc_qch_status *status);
+
+/*
+ * Clock monitors: hardware that counts a clock against the crystal, and reports one that is too
+ * fast, too slow or dead to the fault management of the chip. What happens then is up to the fault
+ * management, which the driver does not touch. The ids are in ckc_monitor_id.h of the chip; without
+ * monitors, and for what a monitor cannot tell, the functions give -EOPNOTSUPP.
+ *
+ * A monitor does not know what the clock is set to. Stop it before the clock changes, and start it
+ * with the new rate after that; ckc_get_rate() tells the rate. The tolerance is in millionths, and
+ * includes the spread of a PLL with spread spectrum and the error of the crystal. -ERANGE: the
+ * counters cannot tell such a small deviation at this rate.
+ */
+#define CKC_MONITOR_PERCENT(percent) ((uint32_t)((percent) * 10000))
+#define CKC_MONITOR_MAX_TOLERANCE    500000U
+
+/**
+ * struct ckc_monitor_status - What a monitor has seen since its start
+ * @running: The monitor works; the others are of no use while it does not
+ * @out_of_range: The clock has been too fast or too slow
+ * @too_fast: It has been too fast; always false for a monitor that only tells @out_of_range
+ * @too_slow: It has been too slow; the same
+ * @stopped: The clock has stopped, or never ran
+ */
+struct ckc_monitor_status {
+    bool running;
+    bool out_of_range;
+    bool too_fast;
+    bool too_slow;
+    bool stopped;
+};
+
+int ckc_monitor_start(enum ckc_monitor_id monitor_id, int64_t rate, uint32_t tolerance);
+int ckc_monitor_stop(enum ckc_monitor_id monitor_id);
+int ckc_monitor_get_status(enum ckc_monitor_id monitor_id, struct ckc_monitor_status *status);
+
+/* Measures the clock of a monitor that works; -ENODATA for one that does not */
+int ckc_monitor_get_rate(enum ckc_monitor_id monitor_id, int64_t *rate);
 
 #endif /* CKC_H */

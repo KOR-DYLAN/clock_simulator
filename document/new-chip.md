@@ -36,6 +36,8 @@ make test TARGET=$new
 | 9 | `osc/ckc_target_osc.c` | Oscillator (`ckc_osc.h` 구현) |
 | 10 | `clock/ckc_target_ctrl.c` | mux, Divider, gate (`ckc_ctrl.h` 구현) |
 
+자동 Gating, Clock Monitor, Warm Reset은 지원할 때만 만든다. 없으면 `common/`의 기본 구현이 `-EOPNOTSUPP`를 반환한다.
+
 주파수 탐색, Argument 검사, Lock은 `common/`이 하므로 만들지 않는다. 구조에 맞지 않는 Chip은 [공통 파일을 대신](driver.md#driver-구조)할 수 있다.
 
 ## 4. Reset: `drivers/ckc/<chip>/`

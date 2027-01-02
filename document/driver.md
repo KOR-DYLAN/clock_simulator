@@ -59,6 +59,10 @@ Delay, PLL Lock 대기를 포함하지 않는다. 여러 Core에서 호출하면
 **PLL 재설정:** Chipset에 따라 PLL을 재설정하는 동안 그 PLL에서 나오는 Clock이 끊긴다. 이런 Chipset에서는
 호출 전에 계속 동작해야 할 Clock을 다른 Source로 옮겨야 한다. 자세한 조건은 Chipset의 `ckc_node.h`에 있다.
 
+**자동 Gating과 Clock Monitor:** Chipset에 따라 쓰지 않는 Clock을 Hardware가 멈추게 하거나(`ckc_set_auto_gate()`,
+`ckc_qch_set_mode()`), Clock이 범위를 벗어나는지 Hardware가 감시하게 할 수 있다(`ckc_monitor_start()`). 번호는 Chipset의
+`ckc_qch_id.h`와 `ckc_monitor_id.h`에 있다. 지원하지 않는 Chipset은 `-EOPNOTSUPP`를 반환한다.
+
 ## Compile Definition
 
 Board Build에 Driver의 Source Code를 직접 넣을 때 쓰는 정의다. CMake Build에서는 Option이 대신 설정한다.
@@ -85,6 +89,7 @@ Driver는 세 부분이다.
 
 | `common/` 아래 | 내용 |
 | --- | --- |
+| `include/` | Q-channel과 Clock Monitor의 번호 목록. 없는 Chipset이 쓰는 빈 목록이며, 있는 Chipset은 `<chip>/include/`에 같은 이름의 파일을 둔다. CMake를 쓰지 않으면 Include Path에서 `<chip>/include/`보다 뒤에 둔다 |
 | `core/` | 공개 API의 Argument 검사, Lock, Delay, Reset과 Clock Mask |
 | `composite/` | Source 선택, Divider, Gate를 한 Node로 다루는 코드: Tree 탐색, Source와 Divider 선택, 주파수 한계 검사. Chipset이나 Module이 구현할 함수의 선언(`ckc_ctrl.h`, `ckc_osc.h`, `ckc_pll.h`) |
 | `node/` | Node Table 조회: Node, Parent, Register 주소 |
