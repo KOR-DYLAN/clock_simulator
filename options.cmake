@@ -42,6 +42,7 @@ option(CLOCK_TOOLS            "Build the tool API and the programs in tools/"   
 option(CLOCK_SHARED_LIB       "Build the shared library in clk_sim/"                         OFF)
 option(CLOCK_NODE_NAMES       "Keep the node names in the image"                             ON)
 option(CLOCK_MMIO_READBACK    "Read every register back after a write"                       OFF)
+option(CLOCK_TRACE            "Keep ckc_set_trace_hook(), which tells each step"            ON)
 option(CLOCK_TESTS            "Build the regression tests in tests/"                         OFF)
 option(CLOCK_STACK_USAGE      "Compile with -fstack-usage (GCC)"                             OFF)
 option(CLOCK_SANITIZE_ADDRESS "Compile with -fsanitize=address"                              OFF)

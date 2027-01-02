@@ -7,6 +7,8 @@
 #include "ckc_clock.h"
 #include "ckc_pll.h"
 #include "ckc_target.h"
+#include "ckc_trace.h"
+#include "ckc_trace_bus.h"
 
 static void (*ckc_delay_us_hook)(uint32_t us);
 static const struct ckc_lock_ops *ckc_active_lock;
@@ -18,7 +20,10 @@ static const struct ckc_lock_ops *ckc_active_lock;
  */
 void ckc_init(void)
 {
+    ckc_trace_call("ckc_init");
+    ckc_trace_run();
     ckc_target_init();
+    ckc_trace_result("ckc_init", 0);
 }
 
 /**
@@ -60,7 +65,9 @@ void ckc_unlock(void)
 void ckc_delay_us(uint32_t us)
 {
     if (ckc_delay_us_hook != NULL) {
+        ckc_trace_delay(us);
         ckc_delay_us_hook(us);
+        ckc_trace_delay_done();
     }
 }
 
@@ -108,9 +115,21 @@ int ckc_determine_rate(enum ckc_node_id node_id, struct ckc_rate_request *reques
  */
 int ckc_set_rate(enum ckc_node_id node_id, int64_t rate, uint32_t flags)
 {
-    int ret = (rate < 0) ? -ERANGE : ckc_open_node(node_id);
+    int ret;
 
-    return (ret != 0) ? ret : ckc_target_set_rate(node_id, rate, flags);
+    ckc_trace_clock("ckc_set_rate", node_id);
+    ckc_trace_dec("rate", rate);
+    ckc_trace_hex("flags", flags);
+    ckc_trace_run();
+
+    ret = (rate < 0) ? -ERANGE : ckc_open_node(node_id);
+    if (ret == 0) {
+        ret = ckc_target_set_rate(node_id, rate, flags);
+    }
+
+    ckc_trace_clock_result("ckc_set_rate", node_id, ret);
+
+    return ret;
 }
 
 /**
@@ -163,9 +182,20 @@ int ckc_parent_to_rate_flags(enum ckc_node_id node_id, enum ckc_node_id parent_i
  */
 int ckc_set_parent(enum ckc_node_id node_id, enum ckc_node_id parent_id)
 {
-    int ret = ckc_open_node(node_id);
+    int ret;
 
-    return (ret != 0) ? ret : ckc_target_set_parent(node_id, parent_id);
+    ckc_trace_clock("ckc_set_parent", node_id);
+    ckc_trace_parent(parent_id);
+    ckc_trace_run();
+
+    ret = ckc_open_node(node_id);
+    if (ret == 0) {
+        ret = ckc_target_set_parent(node_id, parent_id);
+    }
+
+    ckc_trace_clock_result("ckc_set_parent", node_id, ret);
+
+    return ret;
 }
 
 /**
@@ -220,9 +250,20 @@ int ckc_get_possible_parents(enum ckc_node_id node_id, enum ckc_node_id *parent_
  */
 int ckc_set_enable(enum ckc_node_id node_id, bool enable)
 {
-    int ret = ckc_open_node(node_id);
+    int ret;
 
-    return (ret != 0) ? ret : ckc_target_set_enable(node_id, enable);
+    ckc_trace_clock("ckc_set_enable", node_id);
+    ckc_trace_bool("enable", enable);
+    ckc_trace_run();
+
+    ret = ckc_open_node(node_id);
+    if (ret == 0) {
+        ret = ckc_target_set_enable(node_id, enable);
+    }
+
+    ckc_trace_clock_result("ckc_set_enable", node_id, ret);
+
+    return ret;
 }
 
 /**
@@ -283,6 +324,10 @@ int ckc_pll_set_config(enum ckc_node_id node_id, const union ckc_pll_config *con
     const struct ckc_clock *clk = ckc_clock_get_typed(node_id, CKC_CLK_TYPE_PLL);
     int ret;
 
+    /* the members of config are up to the chip; the registers show them */
+    ckc_trace_clock("ckc_pll_set_config", node_id);
+    ckc_trace_run();
+
     if (config == NULL) {
         ret = -EINVAL;
     } else if (clk == NULL) {
@@ -293,6 +338,8 @@ int ckc_pll_set_config(enum ckc_node_id node_id, const union ckc_pll_config *con
             ret = ckc_pll_clk_set_config(clk, config);
         }
     }
+
+    ckc_trace_clock_result("ckc_pll_set_config", node_id, ret);
 
     return ret;
 }
@@ -333,9 +380,23 @@ int ckc_pll_get_config(enum ckc_node_id node_id, union ckc_pll_config *config)
 int ckc_pll_set_sscg(enum ckc_node_id node_id, uint32_t mod_rate, uint32_t sel_pf)
 {
     const struct ckc_clock *clk = ckc_clock_get_typed(node_id, CKC_CLK_TYPE_PLL);
-    int ret = (clk != NULL) ? ckc_access_open(clk->block_id) : -ENOENT;
+    int ret = -ENOENT;
 
-    return (ret != 0) ? ret : ckc_pll_clk_set_sscg(clk, mod_rate, sel_pf);
+    ckc_trace_clock("ckc_pll_set_sscg", node_id);
+    ckc_trace_dec("mod_rate", (int64_t)mod_rate);
+    ckc_trace_dec("sel_pf", (int64_t)sel_pf);
+    ckc_trace_run();
+
+    if (clk != NULL) {
+        ret = ckc_access_open(clk->block_id);
+        if (ret == 0) {
+            ret = ckc_pll_clk_set_sscg(clk, mod_rate, sel_pf);
+        }
+    }
+
+    ckc_trace_clock_result("ckc_pll_set_sscg", node_id, ret);
+
+    return ret;
 }
 
 /**
@@ -395,9 +456,20 @@ int ckc_pll_get_max_rate(enum ckc_node_id node_id, int64_t *max_rate)
  */
 int ckc_mux_set_value(enum ckc_node_id node_id, uint32_t value)
 {
-    int ret = ckc_open_node(node_id);
+    int ret;
 
-    return (ret != 0) ? ret : ckc_target_mux_set_value(node_id, value);
+    ckc_trace_clock("ckc_mux_set_value", node_id);
+    ckc_trace_dec("value", (int64_t)value);
+    ckc_trace_run();
+
+    ret = ckc_open_node(node_id);
+    if (ret == 0) {
+        ret = ckc_target_mux_set_value(node_id, value);
+    }
+
+    ckc_trace_clock_result("ckc_mux_set_value", node_id, ret);
+
+    return ret;
 }
 
 /**
@@ -429,9 +501,20 @@ int ckc_mux_get_value(enum ckc_node_id node_id, uint32_t *value)
  */
 int ckc_div_set_value(enum ckc_node_id node_id, uint32_t value)
 {
-    int ret = ckc_open_node(node_id);
+    int ret;
 
-    return (ret != 0) ? ret : ckc_target_div_set_value(node_id, value);
+    ckc_trace_clock("ckc_div_set_value", node_id);
+    ckc_trace_dec("value", (int64_t)value);
+    ckc_trace_run();
+
+    ret = ckc_open_node(node_id);
+    if (ret == 0) {
+        ret = ckc_target_div_set_value(node_id, value);
+    }
+
+    ckc_trace_clock_result("ckc_div_set_value", node_id, ret);
+
+    return ret;
 }
 
 /**
@@ -463,9 +546,20 @@ int ckc_div_get_value(enum ckc_node_id node_id, uint32_t *value)
  */
 int ckc_gate_set_enable(enum ckc_node_id node_id, bool enable)
 {
-    int ret = ckc_open_node(node_id);
+    int ret;
 
-    return (ret != 0) ? ret : ckc_target_gate_set_enable(node_id, enable);
+    ckc_trace_clock("ckc_gate_set_enable", node_id);
+    ckc_trace_bool("enable", enable);
+    ckc_trace_run();
+
+    ret = ckc_open_node(node_id);
+    if (ret == 0) {
+        ret = ckc_target_gate_set_enable(node_id, enable);
+    }
+
+    ckc_trace_clock_result("ckc_gate_set_enable", node_id, ret);
+
+    return ret;
 }
 
 /**

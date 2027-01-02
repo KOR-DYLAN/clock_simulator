@@ -6,6 +6,7 @@
 
 #include "rst.h"
 #include "rst_core.h"
+#include "ckc_trace.h"
 
 /**
  * rst_set_state() - Stop a module and hold it in reset, or let it run
@@ -16,5 +17,13 @@
  */
 int rst_set_state(enum rst_node_id node_id, bool assert_reset)
 {
-    return rst_node_set_reset(node_id, assert_reset);
+    int ret;
+
+    ckc_trace_module("rst_set_state", node_id);
+    ckc_trace_bool("assert_reset", assert_reset);
+    ckc_trace_run();
+    ret = rst_node_set_reset(node_id, assert_reset);
+    ckc_trace_result("rst_set_state", ret);
+
+    return ret;
 }

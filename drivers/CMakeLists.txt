@@ -31,7 +31,7 @@ if(CLOCK_MODELS)
     list(APPEND _include_dirs ${CMAKE_CURRENT_SOURCE_DIR}/ckc/model/include)
 endif()
 list(APPEND _include_dirs ${CMAKE_CURRENT_SOURCE_DIR}/ckc/common/include)
-foreach(_topic core composite node mmio)
+foreach(_topic core composite node mmio trace)
     list(APPEND _dirs ${CMAKE_CURRENT_SOURCE_DIR}/ckc/common/${_topic})
 endforeach()
 
@@ -50,5 +50,8 @@ target_compile_definitions(ckc
     PUBLIC
         $<$<BOOL:${CLOCK_NODE_NAMES}>:CONFIG_NODE_NAMES>
         $<$<BOOL:${CLOCK_SIMULATION}>:CONFIG_MMIO_ACCESSORS>
-    PRIVATE $<$<BOOL:${CLOCK_MMIO_READBACK}>:CONFIG_MMIO_READBACK>
+        $<$<BOOL:${CLOCK_TRACE}>:CONFIG_TRACE>
+    PRIVATE
+        $<$<BOOL:${CLOCK_MMIO_READBACK}>:CONFIG_MMIO_READBACK>
+        $<$<BOOL:${CLOCK_SIMULATION}>:CONFIG_TRACE_ADDR=ckc_sim_get_bus_addr>
 )

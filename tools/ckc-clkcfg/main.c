@@ -17,6 +17,7 @@ struct clkcfg_cli {
     uint32_t path;
     const char *node_spec;
     const char *pll_spec;
+    int trace;
 };
 
 static uint32_t clkcfg_mmio_path = CKC_DEFAULT_MMIO_PATH;
@@ -39,7 +40,7 @@ static const char *clkcfg_kind_name(int info_result, const struct ckc_tool_node_
 static void clkcfg_usage(const char *argv0)
 {
     printf("Usage:\r\n");
-    printf("  %s --path <path> --node <name|id>,<freq> [--pll <name|id>,<freq>]\r\n",
+    printf("  %s --path <path> --node <name|id>,<freq> [--pll <name|id>,<freq>] [--trace]\r\n",
            argv0);
     printf("\r\n");
     printf("Options:\r\n");
@@ -47,6 +48,8 @@ static void clkcfg_usage(const char *argv0)
     printf("                      (default: build DEFAULT_CKC_MMIO_PATH)\r\n");
     printf("  --node <name|id>,<freq>   Target mux/div/gate/PLL node and rate\r\n");
     printf("  --pll <name|id>,<freq>    PLL source and rate (optional)\r\n");
+    printf("  --trace             Show each register access of the driver, at the addresses\r\n");
+    printf("                      of the default path\r\n");
     printf("\r\n");
     printf("freq accepts Hz, kHz, MHz, GHz (e.g. 48000000Hz, 48MHz, 48M)\r\n");
     printf("\r\n");
@@ -55,6 +58,31 @@ static void clkcfg_usage(const char *argv0)
     printf("  %s --path system --pll pll0,2GHz --node timer_gate,125MHz\r\n", argv0);
     printf("\r\n");
     ckc_app_print_clock_list();
+}
+
+#ifdef CONFIG_TRACE
+static void clkcfg_print_trace(const char *text)
+{
+    for (; *text; text++) {
+        if (*text == '\n') {
+            putchar('\r');
+        }
+        putchar(*text);
+    }
+}
+#endif
+
+static int clkcfg_start_trace(void)
+{
+#ifdef CONFIG_TRACE
+    ckc_set_trace_hook(clkcfg_print_trace, CKC_TRACE_F_READBACK);
+
+    return 1;
+#else
+    printf("error: --trace needs a build with CLOCK_TRACE=ON\r\n");
+
+    return 0;
+#endif
 }
 
 static int clkcfg_parse_path(const char *arg, uint32_t *path)
@@ -245,6 +273,7 @@ static int clkcfg_parse_args(int argc, char **argv, struct clkcfg_cli *cli)
     cli->path = CKC_DEFAULT_MMIO_PATH;
     cli->node_spec = NULL;
     cli->pll_spec = NULL;
+    cli->trace = 0;
 
     while (argi < argc && ok) {
         arg = argv[argi];
@@ -266,6 +295,9 @@ static int clkcfg_parse_args(int argc, char **argv, struct clkcfg_cli *cli)
             argi += 2;
         } else if (!strncmp(arg, "--pll=", 6)) {
             cli->pll_spec = &arg[6];
+            argi += 1;
+        } else if (!strcmp(arg, "--trace")) {
+            cli->trace = 1;
             argi += 1;
         } else {
             printf("error: unknown option '%s'\r\n", arg);
@@ -309,6 +341,9 @@ int main(int argc, char **argv)
     }
 
     clkcfg_mmio_path = cli.path;
+    if (cli.trace && !clkcfg_start_trace()) {
+        return 1;
+    }
 
     return cli.pll_spec ? clkcfg_run_pll_then_leaf(cli.pll_spec, cli.node_spec)
                         : clkcfg_run_single(cli.node_spec);

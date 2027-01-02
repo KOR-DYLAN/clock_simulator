@@ -88,5 +88,6 @@ clang의 기본 Target과 다른 Architecture로 Build하려면 `-DCMAKE_C_COMPI
 | `CLOCK_SHARED_LIB` | OFF | Shared Library `clk_sim_<chip>` |
 | `CLOCK_NODE_NAMES` | ON | Node 이름을 Image에 포함 (`CLOCK_TOOLS`에 필요) |
 | `CLOCK_MMIO_READBACK` | OFF | 쓴 값을 다시 읽어 확인 |
+| `CLOCK_TRACE` | ON | 단계마다 출력하는 `ckc_set_trace_hook()`을 포함 |
 | `CLOCK_TESTS` | OFF | `tests/`의 Regression Test (`CLOCK_SIMULATION` 필요) |
 | `CLOCK_SANITIZE_ADDRESS`, `CLOCK_STACK_USAGE` | OFF | ASan, Stack 사용량 출력(MSVC는 ASan만) |

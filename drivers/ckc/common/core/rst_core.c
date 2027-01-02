@@ -6,6 +6,7 @@
 #include "ckc_access.h"
 #include "ckc_core.h"
 #include "ckc_mmio.h"
+#include "ckc_trace.h"
 
 uintptr_t rst_bit_get_addr(const struct rst_bit *bit)
 {
@@ -117,7 +118,15 @@ int rst_get_state(enum rst_node_id node_id, bool *asserted)
  */
 int rst_set_clock(enum rst_node_id node_id, bool enable)
 {
-    return rst_bit_set(rst_node_get_clock(node_id), !enable);
+    int ret;
+
+    ckc_trace_module("rst_set_clock", node_id);
+    ckc_trace_bool("enable", enable);
+    ckc_trace_run();
+    ret = rst_bit_set(rst_node_get_clock(node_id), !enable);
+    ckc_trace_result("rst_set_clock", ret);
+
+    return ret;
 }
 
 /**

@@ -5,9 +5,11 @@
 #define CKC_MMIO_H
 
 #include <errno.h>
+#include <stdbool.h>
 #include <stdint.h>
 
 #include "ckc_sfr_block.h"
+#include "ckc_trace_bus.h"
 
 /* Base address of every register block; <chipset>/mmio/ckc_target_mmio.c */
 extern const uintptr_t ckc_mmio_base[CKC_NUM_SFR_BLOCKS];
@@ -67,7 +69,8 @@ static inline void ckc_mmio_bus_write32(uintptr_t addr, uint32_t val)
 }
 #endif
 
-static inline uint32_t ckc_mmio_read32(uintptr_t addr)
+/* For a wait, which reads too often for the trace */
+static inline uint32_t ckc_mmio_read32_quiet(uintptr_t addr)
 {
     uint32_t val = ckc_mmio_bus_read32(addr);
 
@@ -76,23 +79,54 @@ static inline uint32_t ckc_mmio_read32(uintptr_t addr)
     return val;
 }
 
+static inline uint32_t ckc_mmio_read32(uintptr_t addr)
+{
+    uint32_t val;
+
+    ckc_trace_read(addr);
+    val = ckc_mmio_read32_quiet(addr);
+    ckc_trace_read_done(addr, val);
+
+    return val;
+}
+
+/* Tells whether the bits of mask read back as they are in val. */
+static inline bool ckc_mmio_verify32(uintptr_t addr, uint32_t val, uint32_t mask)
+{
+    uint32_t reg;
+    bool same;
+
+    ckc_trace_readback();
+    reg = ckc_mmio_read32_quiet(addr);
+    same = ((reg ^ val) & mask) == 0U;
+    ckc_trace_readback_done(reg, same);
+
+    return same;
+}
+
 /* With CONFIG_MMIO_READBACK, -EIO tells that a bit of verify_mask does not read back as written. */
 static inline int ckc_mmio_write32(uintptr_t addr, uint32_t val, uint32_t verify_mask)
 {
     int ret = 0;
 
+    ckc_trace_write(addr, val);
     ckc_mmio_fence();
     ckc_mmio_bus_write32(addr, val);
+    ckc_trace_write_done();
 
 #ifdef CONFIG_MMIO_READBACK
     if (verify_mask != 0U) {
-        if (((ckc_mmio_read32(addr) ^ val) & verify_mask) != 0U) {
+        if (!ckc_mmio_verify32(addr, val, verify_mask)) {
             ret = -EIO;
         }
     }
 #else
-    (void)verify_mask;
+    if ((verify_mask != 0U) && ckc_trace_has_readback()) {
+        /* for the trace alone */
+        (void)ckc_mmio_verify32(addr, val, verify_mask);
+    }
 #endif
+    ckc_trace_write_end();
 
     return ret;
 }

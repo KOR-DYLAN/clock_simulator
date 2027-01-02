@@ -27,7 +27,7 @@ ROOT = Path(__file__).resolve().parent.parent
 RULES = ROOT / "spec/misra/rules.yaml"
 
 # Two builds that together contain all lines: registers of a board, and access functions of the user
-CONFIGS = (("CONFIG_NODE_NAMES", "CONFIG_MMIO_READBACK"), ("CONFIG_MMIO_ACCESSORS",))
+CONFIGS = (("CONFIG_NODE_NAMES", "CONFIG_MMIO_READBACK", "CONFIG_TRACE"), ("CONFIG_MMIO_ACCESSORS",))
 
 # Rules about unused things. For a file that several chips share, each of them has to report them.
 UNUSED = {"2.3", "2.4", "2.5", "8.7"}
@@ -53,7 +53,7 @@ def driver_dirs(chip):
     names = ["include", *models.read_text().split()] if models.is_file() else []
     return [*(d for d in sorted((top / chip).rglob("*")) if d.is_dir()),
             *(top / "model" / n for n in names),
-            *(top / "common" / t for t in ("include", "core", "composite", "node", "mmio"))]
+            *(top / "common" / t for t in ("include", "core", "composite", "node", "mmio", "trace"))]
 
 
 def sources(chip):

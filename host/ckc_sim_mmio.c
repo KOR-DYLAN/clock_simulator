@@ -7,6 +7,7 @@
 #include "ckc_sim.h"
 #include "ckc_sim_model.h"
 #include "ckc_mmio.h"
+#include "ckc_mmio_path.h"
 #include "ckc_host_target.h"
 
 /* One word array per block; the word type also gives the alignment registers need. */
@@ -24,6 +25,15 @@ CKC_HOST_SFR_BLOCK_LIST(CKC_SIM_REGION)
 
 static const struct ckc_sim_region ckc_sim_regions[CKC_NUM_SFR_BLOCKS] = { CKC_HOST_SFR_BLOCK_LIST(
     CKC_SIM_REGION_ENTRY) };
+
+#ifdef CONFIG_TRACE
+static const uint32_t ckc_sim_bus_base[CKC_NUM_SFR_BLOCKS][CKC_NUM_MMIO_PATH] = {
+#define CKC_SIM_BUS_BASE(_block, ...) [(_block)] = { __VA_ARGS__ },
+    CKC_TARGET_MMIO_BASE_LIST(CKC_SIM_BUS_BASE)
+};
+
+uintptr_t ckc_sim_get_bus_addr(uintptr_t addr);
+#endif
 
 static ckc_sim_timeout_hook_t ckc_sim_timeout_hook;
 static const char *ckc_sim_fault;
@@ -141,20 +151,49 @@ const char *ckc_sim_take_fault(void)
  * with success, unless the hook lets it time out. The status of a register model is real; it does
  * not change by waiting either.
  */
-int ckc_mmio_poll32(uintptr_t addr, uint32_t mask, uint32_t expected)
+static int ckc_sim_wait(uintptr_t addr, uint32_t mask, uint32_t expected)
 {
-    if (!mask) {
-        return 0;
-    }
     if (ckc_sim_timeout_hook && ckc_sim_timeout_hook(addr, mask, expected)) {
         return -EBUSY;
     }
 
 #ifdef CKC_HOST_REGISTER_MODEL
     if (ckc_sim_find_model(addr) < CKC_NUM_SFR_BLOCKS) {
-        return (ckc_mmio_read32(addr) & mask) == expected ? 0 : -EBUSY;
+        return (ckc_mmio_read32_quiet(addr) & mask) == expected ? 0 : -EBUSY;
     }
 #endif
 
     return 0;
 }
+
+int ckc_mmio_poll32(uintptr_t addr, uint32_t mask, uint32_t expected)
+{
+    int ret;
+
+    if (!mask) {
+        return 0;
+    }
+
+    ckc_trace_wait(addr, mask, expected);
+    ret = ckc_sim_wait(addr, mask, expected);
+    ckc_trace_wait_done(ret, ret ? ckc_mmio_read32_quiet(addr) : 0U);
+
+    return ret;
+}
+
+#ifdef CONFIG_TRACE
+/* The trace shows the address that the driver would use on a board. */
+uintptr_t ckc_sim_get_bus_addr(uintptr_t addr)
+{
+    uint32_t id;
+
+    for (id = 0; id < CKC_NUM_SFR_BLOCKS; id++) {
+        if (addr - (uintptr_t)ckc_sim_regions[id].regs < ckc_sim_regions[id].size) {
+            return ckc_sim_bus_base[id][CKC_DEFAULT_MMIO_PATH] +
+                   (addr - (uintptr_t)ckc_sim_regions[id].regs);
+        }
+    }
+
+    return addr;
+}
+#endif

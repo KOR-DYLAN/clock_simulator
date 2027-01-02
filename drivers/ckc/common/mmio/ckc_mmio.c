@@ -18,17 +18,21 @@ uintptr_t ckc_mmio_get_base(enum ckc_sfr_block_id block_id)
 int ckc_mmio_poll32(uintptr_t addr, uint32_t mask, uint32_t expected)
 {
     int ret = -EBUSY;
+    uint32_t val = 0U;
     uint32_t i;
 
     if (mask == 0U) {
         ret = 0;
     } else {
+        ckc_trace_wait(addr, mask, expected);
         for (i = 0U; i < CKC_MMIO_POLL_MAX; i++) {
-            if ((ckc_mmio_read32(addr) & mask) == expected) {
+            val = ckc_mmio_read32_quiet(addr);
+            if ((val & mask) == expected) {
                 ret = 0;
                 break;
             }
         }
+        ckc_trace_wait_done(ret, val);
     }
 
     return ret;

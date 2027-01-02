@@ -70,8 +70,8 @@ struct ckc_rate_request {
 
 /*
  * Lock around each register read-modify-write, of clocks and resets alike. It is held for a few
- * instructions only, never nested and never during a delay or a wait. Calls from several cores need
- * a spinlock with interrupts off.
+ * instructions only, and for the hook of the trace if there is one, never nested and never during a
+ * delay or a wait. Calls from several cores need a spinlock with interrupts off.
  */
 struct ckc_lock_ops {
     void (*lock)(void);
@@ -81,6 +81,33 @@ struct ckc_lock_ops {
 void ckc_init(void);
 void ckc_set_delay_us_hook(void (*hook)(uint32_t us));
 void ckc_set_lock_ops(const struct ckc_lock_ops *ops);
+
+#ifdef CONFIG_TRACE
+/*
+ * Trace: what was asked for, each register that changes, and how it ended. A wrong setting can hang
+ * the chip, so the text comes in pieces: what is about to happen is out before it happens, and the
+ * last text tells where the chip stands.
+ *
+ *   ckc_set_rate(uart0, rate=48000000, flags=0x00000000)
+ *     write 0x10000100: 0x00000001 -> 0x80000003 ... done, reads 0x80000003
+ *     wait  0x10000100 & 0x40000000 == 0x00000000 ... done
+ *   ckc_set_rate: ok
+ *     rate  48000000 Hz
+ *
+ * Functions that only tell something are left out. A "\n" ends a line. The value in front of the
+ * arrow is there when the driver has read it. With the bus buffering writes, a write may show
+ * "done" and hang the next access; CKC_TRACE_F_READBACK tells them apart.
+ *
+ * The hook has to put the text out before it returns, for example to a UART that it polls: what is
+ * in a buffer is lost when the chip hangs. It is also called with the lock of ckc_set_lock_ops()
+ * held, so it must not take that lock, sleep, or call the driver. Two calls at the same time mix
+ * their lines. The output makes every step slower.
+ */
+#define CKC_TRACE_F_READ     0x1U /* show each register that is read, too */
+#define CKC_TRACE_F_READBACK 0x2U /* read each register after the write, and the rate at the end */
+
+void ckc_set_trace_hook(void (*hook)(const char *text), uint32_t flags);
+#endif
 
 /*
  * A change of a node changes all the clocks behind it: the rate, the source or the divider of a

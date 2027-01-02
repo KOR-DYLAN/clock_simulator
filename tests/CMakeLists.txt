@@ -27,6 +27,20 @@ target_include_directories(test_ckc_duty PRIVATE . $<TARGET_PROPERTY:ckc,INCLUDE
 target_link_libraries(test_ckc_duty PRIVATE ckc)
 add_test(NAME ckc_duty COMMAND test_ckc_duty)
 
+# The trace tells of every register before the access. The test looks at each of them.
+if(CLOCK_TRACE)
+    add_executable(test_ckc_trace test_ckc_trace.c)
+    target_include_directories(test_ckc_trace PRIVATE . $<TARGET_PROPERTY:ckc,INCLUDE_DIRECTORIES>)
+    target_link_libraries(test_ckc_trace PRIVATE ckc)
+    target_compile_definitions(test_ckc_trace PRIVATE
+        $<$<BOOL:${CLOCK_MMIO_READBACK}>:CONFIG_MMIO_READBACK>
+    )
+    target_link_options(test_ckc_trace PRIVATE
+        -Wl,--wrap=ckc_mmio_bus_read32 -Wl,--wrap=ckc_mmio_bus_write32
+    )
+    add_test(NAME ckc_trace COMMAND test_ckc_trace)
+endif()
+
 # Waits that time out, through the hook of the simulated registers.
 test_find(_source test_ckc_timeout.c)
 add_executable(test_ckc_timeout ${_source})

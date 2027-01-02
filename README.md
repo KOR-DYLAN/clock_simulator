@@ -54,6 +54,7 @@ Datasheet의 설명이 서로 다른 곳과 Driver가 따른 값은 `spec/<chip>
 
 ```sh
 ckc-clkcfg --path system --node <node>,125MHz   # 해당 주파수를 만드는 Register 값 출력
+ckc-clkcfg --trace --node <node>,125MHz         # Driver가 접근하는 Register를 순서대로 출력
 ckc-summary --data <config>.json                # 설정을 적용한 Clock Tree 출력
 ```
 

@@ -23,6 +23,9 @@ Register가 쓴 값만 저장하는 RAM이면 상태 대기는 항상 바로 성
 원하는 대기를 Timeout으로 만들어 PLL Lock 실패와 BUSY 지속을 확인한다. `tests/test_ckc_poll.c`는 Board에서
 쓰는 대기 함수를 따로 확인한다.
 
+`tests/test_ckc_trace.c`는 모든 Clock과 Module에서 Trace를 확인한다. 모든 Register 접근이 실행되기 전에 출력되는지, Flag가
+0이면 Trace가 없을 때와 접근 순서가 같은지 본다.
+
 `tests/test_summary_json.c`는 `ckc-summary`의 JSON 읽기와 주파수 String 해석을 확인한다.
 
 `tests/test_rst.c`는 Reset과 Clock Mask의 공통 Test다. 모든 Reset과 Mask가 서로 영향을 주지 않는지 확인하고,
