@@ -20,6 +20,10 @@ if (ret) {
 Clock 함수는 `ckc.h`, Reset 함수는 `rst.h`에 있다. Node와 API만 나뉘어 있고 Driver는 하나이므로, Register Block
 목록, Bus View, Lock을 함께 쓴다.
 
+**Reset과 Clock Mask:** `rst.h`의 Node는 Module 하나다. Software Reset은 `rst_set_state()`, Module로 들어가는 Bus
+Clock을 막는 Mask는 `rst_set_clock()`으로 바꾼다. 둘 중 하나만 있는 Module도 있으며, 없는 쪽을 부르면 `-ENOENT`를
+반환한다. 주파수를 바꾸거나 Peripheral Clock을 켜고 끄는 함수는 `ckc.h`에 있다.
+
 **Lock:** 여러 Task, Interrupt 또는 Core에서 Driver를 호출하면 `ckc_set_lock_ops()`로 Lock 함수를 등록한다.
 Reset에도 같은 Lock이 쓰인다.
 
@@ -66,7 +70,7 @@ Driver는 공통 코드(`common/`)와 Chipset별 코드(`<chip>/`)로 나누고,
 | `mmio/` | Register 접근, Field 변경, 완료 대기 | Register Offset, Block 주소 |
 
 Clock API의 파일은 `ckc_`, Reset API의 파일은 `rst_`로 시작한다. Reset의 제어 코드는 모두 `common/ctrl/`에 있고,
-Chipset은 `include/rst_node.h`(목록)와 `node/rst_target_node.c`(표)만 둔다. Reset Register를 읽은 값이 쓴 값과 다른
+Chipset은 `include/rst_node.h`(Module 목록)와 `node/rst_target_node.c`(Module마다 Reset Bit와 Clock Mask Bit)만 둔다. Reset Register를 읽은 값이 쓴 값과 다른
 Chipset만 `ctrl/rst_node_reg.c`를 따로 둔다.
 
 공통 제어 코드 `common/ctrl/ckc_target.c`는 Chipset이 구현한 `ckc_ctrl.h`, `ckc_osc.h`, `ckc_pll.h`의 함수로

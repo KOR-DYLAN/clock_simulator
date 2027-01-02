@@ -17,17 +17,47 @@ struct rst_sample {
     enum ckc_sfr_block_id block_id;
     uint32_t offset;
     uint32_t bit;
-    uint32_t assert_level;
+    uint32_t active_level; /* asserts the reset, or stops the clock */
 };
 
 /*
- * rst_samples[] of the chip, at least one node of every register block. RST_SLOW_SAMPLE is the
+ * rst_samples[] of the chip, at least one node of every register block. A chip with clock masks
+ * defines RST_HAS_CLOCKS and has rst_clock_samples[] for them as well. RST_SLOW_SAMPLE is the
  * index of a node that takes time to leave its reset, on a chip that has some. RST_KEPT_BLOCK is a
  * block whose reset register does not read back as written, and RST_KEPT_VALUE all resets released.
  */
 #include "test_rst_samples.h"
 
 #define NUM_SAMPLES (sizeof(rst_samples) / sizeof(rst_samples[0]))
+#ifdef RST_HAS_CLOCKS
+#define NUM_CLOCK_SAMPLES (sizeof(rst_clock_samples) / sizeof(rst_clock_samples[0]))
+#endif
+
+/* The two controls of a node; active is a reset that is asserted, or a clock that stands. */
+struct control {
+    int (*set)(enum rst_node_id node_id, bool active);
+    int (*get)(enum rst_node_id node_id, bool *active);
+};
+
+static int set_clock_stop(enum rst_node_id node_id, bool active)
+{
+    return rst_set_clock(node_id, !active);
+}
+
+static int get_clock_stop(enum rst_node_id node_id, bool *active)
+{
+    bool enable;
+    int ret = rst_get_clock(node_id, &enable);
+
+    if (!ret) {
+        *active = !enable;
+    }
+
+    return ret;
+}
+
+static const struct control reset_control = { rst_set_state, rst_get_state };
+static const struct control clock_control = { set_clock_stop, get_clock_stop };
 
 /* Register the lock hooks look at, and what they saw */
 static uintptr_t watch_reg;
@@ -72,19 +102,21 @@ static bool get_state(enum rst_node_id node_id)
 }
 
 /* One change from a register full of zeros or ones: only the bit of the node may move. */
-static void check_change(const struct rst_sample *sample, uint32_t start, bool assert_reset)
+static void check_change(const struct rst_sample *sample, const struct control *control,
+                         uint32_t start, bool active)
 {
     uintptr_t reg = get_reg(sample);
     uint32_t mask = 1U << sample->bit;
-    bool level = assert_reset == (sample->assert_level == 1);
+    bool level = active == (sample->active_level == 1);
     uint32_t expected = level ? start | mask : start & ~mask;
+    bool state = !active;
 
     ckc_mmio_write32(reg, start, 0);
     watch_reg = reg;
     num_locks = 0;
     num_unlocks = 0;
 
-    CHECK_EQ(rst_set_state(sample->id, assert_reset), 0);
+    CHECK_EQ(control->set(sample->id, active), 0);
     CHECK_EQ(ckc_mmio_read32(reg), expected);
 
     /* the register changes inside the lock, which is taken once */
@@ -94,7 +126,8 @@ static void check_change(const struct rst_sample *sample, uint32_t start, bool a
     CHECK_EQ(watch_unlocked_val, expected);
     watch_reg = 0;
 
-    CHECK_EQ(get_state(sample->id), assert_reset);
+    CHECK_EQ(control->get(sample->id, &state), 0);
+    CHECK_EQ(state, active);
     CHECK_EQ(ckc_mmio_read32(reg), expected);
 }
 
@@ -125,10 +158,10 @@ static void check_sample(const struct rst_sample *sample)
         return;
     }
 #endif
-    check_change(sample, 0, true);
-    check_change(sample, 0, false);
-    check_change(sample, UINT32_MAX, true);
-    check_change(sample, UINT32_MAX, false);
+    check_change(sample, &reset_control, 0, true);
+    check_change(sample, &reset_control, 0, false);
+    check_change(sample, &reset_control, UINT32_MAX, true);
+    check_change(sample, &reset_control, UINT32_MAX, false);
 }
 
 static void test_samples(void)
@@ -146,35 +179,77 @@ static void test_samples(void)
 
     /* a new register block needs a sample too */
     for (i = 0; i < NUM_RST_NODE; i++) {
-        CHECK_EQ(has_sample[rst_node_table[i].block_id], true);
+        if (rst_node_table[i].reset.block_id < CKC_NUM_SFR_BLOCKS) {
+            CHECK_EQ(has_sample[rst_node_table[i].reset.block_id], true);
+        }
     }
 }
 
-/* Every node goes to both states, and no other node follows it. */
+static void test_clock_samples(void)
+{
+    bool has_sample[CKC_NUM_SFR_BLOCKS] = { false };
+    uint32_t i;
+
+#ifdef RST_HAS_CLOCKS
+    for (i = 0; i < NUM_CLOCK_SAMPLES; i++) {
+        check_change(&rst_clock_samples[i], &clock_control, 0, true);
+        check_change(&rst_clock_samples[i], &clock_control, 0, false);
+        check_change(&rst_clock_samples[i], &clock_control, UINT32_MAX, true);
+        check_change(&rst_clock_samples[i], &clock_control, UINT32_MAX, false);
+#ifdef CONFIG_NODE_NAMES
+        CHECK_EQ(strcmp(rst_get_name(rst_clock_samples[i].id), rst_clock_samples[i].name), 0);
+#endif
+        has_sample[rst_clock_samples[i].block_id] = true;
+    }
+#endif
+
+    for (i = 0; i < NUM_RST_NODE; i++) {
+        if (rst_node_table[i].clock.block_id < CKC_NUM_SFR_BLOCKS) {
+            CHECK_EQ(has_sample[rst_node_table[i].clock.block_id], true);
+        }
+    }
+}
+
+static const struct control *get_control(int index)
+{
+    return index % 2 ? &clock_control : &reset_control;
+}
+
+/* Every control of every node goes to both states, and no other one follows it. */
 static void test_nodes_independent(void)
 {
-    static bool states[NUM_RST_NODE];
+    enum { NUM_CONTROLS = 2 * NUM_RST_NODE };
+    static bool exists[NUM_CONTROLS];
+    static bool states[NUM_CONTROLS];
     int num_changed;
+    bool active;
     int step;
     int other;
-    int id;
+    int i;
 
-    for (id = 0; id < NUM_RST_NODE; id++) {
-        CHECK_EQ(rst_set_state((enum rst_node_id)id, id % 3 == 0), 0);
-        states[id] = id % 3 == 0;
+    for (i = 0; i < NUM_CONTROLS; i++) {
+        states[i] = i % 3 == 0;
+        exists[i] = get_control(i)->set((enum rst_node_id)(i / 2), states[i]) == 0;
+        CHECK_EQ(get_control(i)->get((enum rst_node_id)(i / 2), &active), exists[i] ? 0 : -ENOENT);
+    }
+    for (i = 0; i < NUM_RST_NODE; i++) {
+        CHECK_EQ(exists[2 * i] || exists[2 * i + 1], true);
     }
 
-    for (id = 0; id < NUM_RST_NODE; id++) {
-        for (step = 0; step < 2; step++) {
-            states[id] = !states[id];
-            CHECK_EQ(rst_set_state((enum rst_node_id)id, states[id]), 0);
+    for (i = 0; i < NUM_CONTROLS; i++) {
+        for (step = 0; step < 2 && exists[i]; step++) {
+            states[i] = !states[i];
+            CHECK_EQ(get_control(i)->set((enum rst_node_id)(i / 2), states[i]), 0);
 
             num_changed = 0;
-            for (other = 0; other < NUM_RST_NODE; other++) {
-                num_changed += get_state((enum rst_node_id)other) != states[other];
+            for (other = 0; other < NUM_CONTROLS; other++) {
+                if (exists[other]) {
+                    get_control(other)->get((enum rst_node_id)(other / 2), &active);
+                    num_changed += active != states[other];
+                }
             }
             if (num_changed) {
-                printf("node %d: %d nodes in the wrong state\n", id, num_changed);
+                printf("node %d: %d controls in the wrong state\n", i / 2, num_changed);
                 test_failures++;
             }
         }
@@ -200,12 +275,16 @@ static void test_bad_arguments(void)
         asserted = false;
         CHECK_EQ(rst_get_state(bad_ids[i], &asserted), -ENOENT);
         CHECK_EQ(asserted, false);
+        CHECK_EQ(rst_set_clock(bad_ids[i], true), -ENOENT);
+        CHECK_EQ(rst_get_clock(bad_ids[i], &asserted), -ENOENT);
+        CHECK_EQ(asserted, false);
 #ifdef CONFIG_NODE_NAMES
         CHECK_EQ(rst_get_name(bad_ids[i]) == NULL, 1);
 #endif
     }
 
     CHECK_EQ(rst_get_state(rst_samples[0].id, NULL), -EINVAL);
+    CHECK_EQ(rst_get_clock(rst_samples[0].id, NULL), -EINVAL);
 
     /* nothing was written */
     CHECK_EQ(num_locks, 0);
@@ -248,6 +327,7 @@ int main(void)
     ckc_set_lock_ops(&watch_ops);
 
     test_samples();
+    test_clock_samples();
     test_nodes_independent();
     test_bad_arguments();
 #ifdef RST_SLOW_SAMPLE

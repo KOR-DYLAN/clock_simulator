@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
 /*
- * Clock API of the driver. The resets are in rst.h.
+ * Clock API of the driver. The resets and the clock masks are in rst.h.
  *
  * Functions returning int give 0 on success or one of these codes:
  *
@@ -11,7 +11,6 @@
  *   -EPERM       no source or PLL setting gives the rate
  *   -ESRCH       the rate search found no usable source
  *   -ENODATA     the clock has no rate
- *   -ENXIO       the register block has no address
  *   -EBUSY       the hardware did not take over a value in time
  *   -EIO         a register did not read back as written (CONFIG_MMIO_READBACK)
  *   -EDOM        a PLL divider is outside the datasheet limits

@@ -25,9 +25,10 @@ Register가 쓴 값만 저장하는 RAM이면 상태 대기는 항상 바로 성
 
 `tests/test_summary_json.c`는 `ckc-summary`의 JSON 읽기와 주파수 String 해석을 확인한다.
 
-`tests/test_rst.c`는 Reset의 공통 Test다. 모든 Node가 서로 영향을 주지 않는지 확인하고,
+`tests/test_rst.c`는 Reset과 Clock Mask의 공통 Test다. 모든 Reset과 Mask가 서로 영향을 주지 않는지 확인하고,
 `tests/<chip>/test_rst_samples.h`에 적은 Node는 Register 위치와 Polarity까지 확인한다. Register Block을
-추가하면 이 표에도 Node를 하나 이상 추가해야 한다. Reset 해제에 시간이 걸리는 Node가 있는 Chipset은 같은
+추가하면 이 표에도 Node를 하나 이상 추가해야 한다. Clock Mask가 있는 Chipset은 `RST_HAS_CLOCKS`를 정의하고
+`rst_clock_samples[]`에 같은 형식으로 적는다. Reset 해제에 시간이 걸리는 Node가 있는 Chipset은 같은
 파일에 `RST_SLOW_SAMPLE`을 정의해 해제 대기의 Timeout도 확인한다.
 
 ## MISRA C

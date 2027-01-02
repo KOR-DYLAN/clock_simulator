@@ -1,62 +1,96 @@
 // SPDX-License-Identifier: BSD-3-Clause
-/* Reset control. */
+/* Resets and clock masks of the modules. */
 
 #include "rst_node_reg.h"
 #include "ckc_core.h"
 #include "ckc_mmio.h"
 
-uintptr_t rst_node_get_base(const struct rst_node *node)
+uintptr_t rst_bit_get_addr(const struct rst_bit *bit)
 {
-    return ckc_mmio_get_base((enum ckc_sfr_block_id)node->block_id);
+    uintptr_t base = ckc_mmio_get_base((enum ckc_sfr_block_id)bit->block_id);
+
+    return (base != 0U) ? (base + bit->offset) : 0U;
 }
 
-/* A build may leave out a register block: it has no address, and its nodes do not exist. */
+/* NULL for an unknown node */
 static const struct rst_node *rst_node_get(enum rst_node_id node_id)
 {
-    const struct rst_node *node = NULL;
-
     /* RST_INVALID_NODE_ID is negative and turns into a large unsigned value */
-    if ((uint32_t)node_id < (uint32_t)NUM_RST_NODE) {
-        node = &rst_node_table[node_id];
-        if (rst_node_get_base(node) == 0U) {
-            node = NULL;
+    return ((uint32_t)node_id < (uint32_t)NUM_RST_NODE) ? &rst_node_table[node_id] : NULL;
+}
+
+/* A build may leave out a register block: it has no address, and its bits do not exist. */
+static const struct rst_bit *rst_bit_check(const struct rst_bit *bit)
+{
+    return (rst_bit_get_addr(bit) != 0U) ? bit : NULL;
+}
+
+static const struct rst_bit *rst_node_get_reset(enum rst_node_id node_id)
+{
+    const struct rst_node *node = rst_node_get(node_id);
+
+    return (node != NULL) ? rst_bit_check(&node->reset) : NULL;
+}
+
+static const struct rst_bit *rst_node_get_clock(enum rst_node_id node_id)
+{
+    const struct rst_node *node = rst_node_get(node_id);
+
+    return (node != NULL) ? rst_bit_check(&node->clock) : NULL;
+}
+
+static uint32_t rst_bit_get_mask(const struct rst_bit *bit)
+{
+    return (uint32_t)1U << bit->bit;
+}
+
+/* active: the module is in reset, or its clock stands. bit is NULL when the node does not have it. */
+static int rst_bit_set(const struct rst_bit *bit, bool active)
+{
+    uint32_t mask;
+    uint32_t reg;
+    bool wait;
+    int ret;
+
+    if (bit == NULL) {
+        ret = -ENOENT;
+    } else {
+        mask = rst_bit_get_mask(bit);
+        wait = bit->slow && !active;
+
+        ckc_lock();
+        reg = rst_bit_reg_read(bit) & ~mask;
+        if (active == bit->active_high) {
+            reg |= mask;
+        }
+        /* a slow release does not read back at once */
+        ret = rst_bit_reg_write(bit, reg, wait ? 0U : mask);
+        ckc_unlock();
+
+        if ((ret == 0) && wait) {
+            ret = ckc_mmio_poll32(rst_bit_get_addr(bit), mask, bit->active_high ? 0U : mask);
         }
     }
 
-    return node;
+    return ret;
 }
 
-static uint32_t rst_node_get_mask(const struct rst_node *node)
+static int rst_bit_get(const struct rst_bit *bit, bool *active)
 {
-    return (uint32_t)1U << node->bit;
-}
+    bool level;
+    int ret = -ENOENT;
 
-static int rst_node_write(const struct rst_node *node, bool assert_reset)
-{
-    uint32_t mask = rst_node_get_mask(node);
-    bool wait = node->slow && !assert_reset;
-    uint32_t reg;
-    int ret;
-
-    ckc_lock();
-    reg = rst_node_reg_read(node) & ~mask;
-    if (assert_reset == node->active_high) {
-        reg |= mask;
-    }
-    /* a slow release does not read back at once */
-    ret = rst_node_reg_write(node, reg, wait ? 0U : mask);
-    ckc_unlock();
-
-    if ((ret == 0) && wait) {
-        ret = ckc_mmio_poll32(rst_node_get_base(node) + node->offset, mask,
-                              node->active_high ? 0U : mask);
+    if (bit != NULL) {
+        level = (rst_bit_reg_read(bit) & rst_bit_get_mask(bit)) != 0U;
+        *active = (level == bit->active_high);
+        ret = 0;
     }
 
     return ret;
 }
 
 /**
- * rst_set_state() - Assert or deassert a reset
+ * rst_set_state() - Assert or deassert the reset of a module
  * @node_id: Reset node
  * @assert_reset: true to assert the reset
  *
@@ -64,13 +98,11 @@ static int rst_node_write(const struct rst_node *node, bool assert_reset)
  */
 int rst_set_state(enum rst_node_id node_id, bool assert_reset)
 {
-    const struct rst_node *node = rst_node_get(node_id);
-
-    return (node != NULL) ? rst_node_write(node, assert_reset) : -ENOENT;
+    return rst_bit_set(rst_node_get_reset(node_id), assert_reset);
 }
 
 /**
- * rst_get_state() - Tell whether a reset is asserted
+ * rst_get_state() - Tell whether the reset of a module is asserted
  * @node_id: Reset node
  * @asserted: true while the reset is asserted
  *
@@ -78,17 +110,40 @@ int rst_set_state(enum rst_node_id node_id, bool assert_reset)
  */
 int rst_get_state(enum rst_node_id node_id, bool *asserted)
 {
-    const struct rst_node *node = rst_node_get(node_id);
-    bool level;
-    int ret = 0;
+    return (asserted != NULL) ? rst_bit_get(rst_node_get_reset(node_id), asserted) : -EINVAL;
+}
 
-    if (asserted == NULL) {
-        ret = -EINVAL;
-    } else if (node == NULL) {
-        ret = -ENOENT;
-    } else {
-        level = (rst_node_reg_read(node) & rst_node_get_mask(node)) != 0U;
-        *asserted = (level == node->active_high);
+/**
+ * rst_set_clock() - Let the clock through to a module, or mask it
+ * @node_id: Reset node
+ * @enable: true to let the clock through
+ *
+ * Return: 0 or a negative error code.
+ */
+int rst_set_clock(enum rst_node_id node_id, bool enable)
+{
+    return rst_bit_set(rst_node_get_clock(node_id), !enable);
+}
+
+/**
+ * rst_get_clock() - Tell whether the clock mask of a module is open
+ * @node_id: Reset node
+ * @enable: true while the clock goes through to the module
+ *
+ * It does not tell whether the source of the clock runs.
+ *
+ * Return: 0 or a negative error code.
+ */
+int rst_get_clock(enum rst_node_id node_id, bool *enable)
+{
+    bool masked = false;
+    int ret = -EINVAL;
+
+    if (enable != NULL) {
+        ret = rst_bit_get(rst_node_get_clock(node_id), &masked);
+        if (ret == 0) {
+            *enable = !masked;
+        }
     }
 
     return ret;
@@ -96,7 +151,7 @@ int rst_get_state(enum rst_node_id node_id, bool *asserted)
 
 #ifdef CONFIG_NODE_NAMES
 /**
- * rst_get_name() - Get the name of a reset
+ * rst_get_name() - Get the name of a module
  * @node_id: Reset node
  *
  * Return: Name, or NULL for an unknown node. Reserved bits have an empty name.

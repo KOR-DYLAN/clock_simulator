@@ -17,7 +17,7 @@ make test TARGET=$new
 
 ## 2. Datasheet 정리 (선택)
 
-`spec/<chip>/`의 `clock.yaml`, `registers.yaml`, `reset.yaml`에 Clock Tree, Register, Reset을 옮긴다. Build에는 쓰이지 않지만 Driver를 검토할 때 기준이 된다. Datasheet가 모호한 곳은 `doubts`에 적는다.
+`spec/<chip>/`의 `clock.yaml`, `registers.yaml`, `reset.yaml`에 Clock Tree, Register, Reset과 Clock Mask를 옮긴다. Build에는 쓰이지 않지만 Driver를 검토할 때 기준이 된다. Datasheet가 모호한 곳은 `doubts`에 적는다.
 
 ## 3. Clock: `drivers/ckc/<chip>/`
 
@@ -42,8 +42,12 @@ make test TARGET=$new
 
 | 파일 | 넣을 것 |
 |---|---|
-| `include/rst_node.h` | Reset 목록 |
-| `node/rst_target_node.c` | Reset마다 Register, Bit, Polarity |
+| `include/rst_node.h` | Module 목록 |
+| `node/rst_target_node.c` | Module마다 Reset과 Clock Mask의 Register, Bit, Polarity |
+
+Reset과 Clock Mask가 모두 있는 Module은 `RST_DECLARE_MODULE`, 하나만 있으면 `RST_DECLARE_NODE`(Reset)나
+`RST_DECLARE_CLOCK_NODE`(Mask)로 적는다. 여러 Module의 Clock Mask Bit를 모은 Register만 여기에 넣고, Source 선택이나
+Divider가 함께 있는 Clock은 Clock Tree에 둔다.
 
 ## 5. PC용 코드: `host/<chip>/`
 
@@ -65,7 +69,7 @@ PLL 안정화 시간은 `lock_us`나 `lock_cycles`에 넣는다. 비워 두면 L
 | `test_ckc.c` | 주파수, mux, Divider, gate, 전환 도중의 주파수 |
 | `test_ckc_timeout.c` | PLL Lock 실패, BUSY 지속 |
 | `test_ckc_tool.c` (선택) | 출력한 Register 값으로 같은 주파수가 나오는지 |
-| `test_rst_samples.h` | Reset의 위치와 Polarity. Register Block마다 하나 이상 |
+| `test_rst_samples.h` | Reset과 Clock Mask의 위치와 Polarity. Register Block마다 하나 이상 |
 
 `tools/ckc-summary/examples/<chip>/`의 JSON도 새 Chip의 Node 이름으로 바꾼다.
 
