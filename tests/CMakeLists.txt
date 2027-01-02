@@ -142,6 +142,29 @@ if(CLOCK_TOOLS AND _source)
     add_test(NAME ckc_tool COMMAND test_ckc_tool)
 endif()
 
+# The shared library, built into the test: what it tells about a node is what the node takes.
+if(CLOCK_TOOLS)
+    add_executable(test_clk_sim
+        test_clk_sim.c
+        ${PROJECT_SOURCE_DIR}/clk_sim/clk_sim.c
+        ${PROJECT_SOURCE_DIR}/clk_sim/clk_sim_lock.c
+    )
+    target_include_directories(test_clk_sim PRIVATE
+        . ${PROJECT_SOURCE_DIR}/clk_sim/include ${PROJECT_SOURCE_DIR}/host
+        $<TARGET_PROPERTY:ckc,INCLUDE_DIRECTORIES>
+    )
+    target_compile_definitions(test_clk_sim PRIVATE
+        CLK_SIM_TARGET_NAME=${CLOCK_TARGET}
+        CLK_SIM_ENTRY_NAME=clk_sim_test_get_api
+    )
+    target_link_libraries(test_clk_sim PRIVATE ckc_tool)
+    if(NOT WIN32)
+        find_package(Threads REQUIRED)
+        target_link_libraries(test_clk_sim PRIVATE Threads::Threads)
+    endif()
+    add_test(NAME clk_sim COMMAND test_clk_sim)
+endif()
+
 # What ckc-summary makes of its input files; the same for every chip.
 if(CLOCK_TOOLS)
     add_executable(test_summary_json

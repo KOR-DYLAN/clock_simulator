@@ -55,7 +55,10 @@ enum {
     SIM_MMIO_READBACK = -15
 };
 
-/* CLK_SIM_CAP_* of every node, found out by the first sim_init(). */
+/* Beside CLK_SIM_CAP_*: a PLL whose rate is fixed, or set by other software. Only used in here. */
+#define SIM_CAP_FIXED 0x80U
+
+/* CLK_SIM_CAP_* and SIM_CAP_FIXED of every node, found out by the first sim_init(). */
 static uint8_t *g_caps = NULL;
 static uint32_t g_num_caps = 0;
 /* Rate of every external clock at power-on, 0 for other nodes; found out together with g_caps. */
@@ -117,12 +120,23 @@ static int32_t map_result(int res)
 
 /* Controls of the nodes */
 
+/* The driver refuses every rate, because the node does not have this control. */
+static bool refuses_rates(enum ckc_node_id id)
+{
+    struct ckc_rate_request req;
+
+    memset(&req, 0, sizeof(req));
+    req.rate = 1000000000;
+    return ckc_determine_rate(id, &req, CLK_SIM_RATE_F_AUTO) == -ENOENT;
+}
+
 static uint8_t probe_caps(enum ckc_node_id id)
 {
     struct ckc_tool_node_info info;
     uint32_t raw = 0;
     bool on = false;
     uint8_t caps = 0;
+    int res;
 
     if (ckc_get_node_info(id, &info) || ckc_is_reserved_node(id)) {
         return 0;
@@ -130,10 +144,15 @@ static uint8_t probe_caps(enum ckc_node_id id)
     if (info.kind == CKC_TOOL_KIND_PLL || info.kind == CKC_TOOL_KIND_EXTERNAL) {
         caps |= CLK_SIM_CAP_RATE;
     }
+    if (info.kind == CKC_TOOL_KIND_PLL && refuses_rates(id)) {
+        caps |= SIM_CAP_FIXED;
+    }
     if (!ckc_mux_get_value(id, &raw)) {
         caps |= CLK_SIM_CAP_PARENT;
     }
-    if (!ckc_div_get_value(id, &raw)) {
+    /* -ENODATA: a divider that makes no clock until it is set */
+    res = ckc_div_get_value(id, &raw);
+    if (!res || res == -ENODATA) {
         caps |= CLK_SIM_CAP_DIV;
     }
     /* a node that always runs reports so, but refuses to be set */
@@ -141,6 +160,11 @@ static uint8_t probe_caps(enum ckc_node_id id)
         caps |= CLK_SIM_CAP_ENABLE;
     }
     return caps;
+}
+
+static bool is_fixed_pll(uint32_t node_id)
+{
+    return node_id < g_num_caps && (g_caps[node_id] & SIM_CAP_FIXED) != 0;
 }
 
 static bool is_external(enum ckc_node_id id)
@@ -177,12 +201,23 @@ static void restore_external_rates(void)
 /* Parameters: the fields of the PLL configurations, by name */
 
 /* NULL in out for a node that is not a PLL */
-static int format_of(uint32_t node_id, const struct ckc_tool_pll_format **out)
+static int pll_format_of(uint32_t node_id, const struct ckc_tool_pll_format **out)
 {
     struct ckc_tool_node_info info;
     int res = ckc_get_node_info((enum ckc_node_id)node_id, &info);
 
     *out = res ? NULL : info.pll_format;
+    return res;
+}
+
+/* NULL in out also for a PLL that cannot be set: it has no parameters */
+static int format_of(uint32_t node_id, const struct ckc_tool_pll_format **out)
+{
+    int res = pll_format_of(node_id, out);
+
+    if (is_fixed_pll(node_id)) {
+        *out = NULL;
+    }
     return res;
 }
 
@@ -293,7 +328,7 @@ static int32_t sim_get_node_info(uint32_t node_id, clk_sim_node_info_t *out_info
 
     if (!res) {
         out_info->name = info.name;
-        out_info->caps = node_id < g_num_caps ? g_caps[node_id] : 0;
+        out_info->caps = node_id < g_num_caps ? g_caps[node_id] & ~SIM_CAP_FIXED : 0;
         out_info->block_id = (uint32_t)info.block_id;
         out_info->num_parents = (uint32_t)info.num_parents;
         out_info->is_reserved = reserved ? 1 : 0;
@@ -551,6 +586,11 @@ static int32_t sim_get_rate_range(uint32_t node_id, int64_t *out_min, int64_t *o
     if (!out_min || !out_max) {
         return CLK_SIM_INVAL;
     }
+    *out_min = 0;
+    *out_max = 0;
+    if (is_fixed_pll(node_id)) {
+        return CLK_SIM_NODE;
+    }
     clk_sim_lock();
     min_res = ckc_pll_get_min_rate((enum ckc_node_id)node_id, &min);
     max_res = ckc_pll_get_max_rate((enum ckc_node_id)node_id, &max);
@@ -805,7 +845,7 @@ static int32_t sim_get_settle_time(uint32_t node_id, uint32_t *out_us)
     if (!out_us) {
         return CLK_SIM_INVAL;
     }
-    res = format_of(node_id, &format);
+    res = pll_format_of(node_id, &format);
     if (res) {
         return map_result(res);
     }

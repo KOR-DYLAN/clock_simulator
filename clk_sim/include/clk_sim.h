@@ -67,6 +67,9 @@ typedef enum clk_sim_status {
  * Controls of a node (clk_sim_node_info_t.caps). A node may have several; its clock then passes
  * the selected input, the divider and the gate, in this order. A node without any control and
  * without inputs is a fixed source, one with an input passes it on.
+ *
+ * A PLL whose rate is fixed, or set by other software, has CLK_SIM_CAP_RATE too. set_rate() refuses
+ * it with CLK_SIM_NODE, and it has neither a rate range nor parameters.
  */
 #define CLK_SIM_CAP_RATE            (1u << 0)   /* makes its rate itself: set_rate() (may be refused) */
 #define CLK_SIM_CAP_PARENT          (1u << 1)   /* selects its input: set_parent(), mux_*_value() */

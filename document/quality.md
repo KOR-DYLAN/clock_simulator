@@ -26,6 +26,9 @@ Register가 쓴 값만 저장하는 RAM이면 상태 대기는 항상 바로 성
 `tests/test_ckc_trace.c`는 모든 Clock과 Module에서 Trace를 확인한다. 모든 Register 접근이 실행되기 전에 출력되는지, Flag가
 0이면 Trace가 없을 때와 접근 순서가 같은지 본다.
 
+`tests/test_clk_sim.c`는 `clk_sim` Library가 알려 주는 제어 종류, 주파수 범위, Parameter가 실제로 설정할 수 있는 것과 같은지
+모든 Node에서 확인한다.
+
 `tests/test_summary_json.c`는 `ckc-summary`의 JSON 읽기와 주파수 String 해석을 확인한다.
 
 `tests/test_rst.c`는 Reset과 Clock Mask의 공통 Test다. 모든 Reset과 Mask가 서로 영향을 주지 않는지 확인하고,
