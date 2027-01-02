@@ -25,7 +25,6 @@ except ImportError:
 
 ROOT = Path(__file__).resolve().parent.parent
 RULES = ROOT / "spec/misra/rules.yaml"
-TOPICS = ("include", "node", "pll", "ctrl", "mmio")
 
 # Two builds that together contain all lines: registers of a board, and access functions of the user
 CONFIGS = (("CONFIG_NODE_NAMES", "CONFIG_MMIO_READBACK"), ("CONFIG_MMIO_ACCESSORS",))
@@ -51,8 +50,7 @@ def driver_dirs(chip):
     """Directories of the driver for a chip: those of the chip, of its family, then common/"""
     family = ROOT / "drivers/ckc" / chip / "family"
     names = [chip, *(family.read_text().split() if family.is_file() else []), "common"]
-    parts = [ROOT / "drivers/ckc" / p / t for p in names for t in TOPICS]
-    return [p for p in parts if p.is_dir()]
+    return [d for n in names for d in sorted((ROOT / "drivers/ckc" / n).rglob("*")) if d.is_dir()]
 
 
 def sources(chip):

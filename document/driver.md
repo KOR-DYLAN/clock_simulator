@@ -58,23 +58,27 @@ Board Build에 Driver의 Source Code를 직접 넣을 때 쓰는 정의다. CMak
 
 ## Driver 구조
 
-Driver는 공통 코드(`common/`)와 Chipset별 코드(`<chip>/`)로 나누고, 그 안을 다시 기능별로
-나눈다.
+Driver는 공통 코드(`common/`)와 Chipset별 코드(`<chip>/`)로 나누고, 그 안을 다시 하드웨어 종류별로
+나눈다. 없는 종류의 Directory는 만들지 않는다.
 
 | `drivers/ckc/` 아래 | `common/` | `<chip>/` |
 | --- | --- | --- |
 | `include/` | | Node 번호, Register Block 번호, Bus View, PLL 설정 struct |
 | `node/` | Node Table 조회: Node, Parent, Register 주소 | Clock Tree 전체를 담은 Constant Table, Node 종류 |
-| `pll/` | PLL 함수 선언 | PLL 공통 순서, PLL Model별 계산과 Register 사양 |
-| `ctrl/` | 공개 API, Argument 검사, Lock, Tree 탐색, Source와 Divider 선택, 주파수 한계 검사 | Source 선택, Divider, gate, Oscillator의 Register 제어 |
+| `pll/` | PLL 함수 선언 | PLL 공통 순서, 계산과 Register 사양. PLL Model이 여러 개면 `pll/<model>/`로 나눈다 |
+| `mux/`, `div/`, `gate/` | | Source 선택, Divider, gate를 따로 다루는 코드 |
+| `clock/` | mux, Divider, gate가 합쳐진 Clock의 함수 선언, Source와 Divider 선택, 주파수 한계 검사 | 그런 Clock의 Register 제어와 변경 순서 |
+| `osc/` | Oscillator 함수 선언 | Oscillator와 Clock Input |
+| `reset/` | Reset과 Clock Mask의 제어 | 읽은 값이 쓴 값과 다른 Reset Register |
+| `ctrl/` | 공개 API, Argument 검사, Lock, Tree 탐색, 주파수 요청 | |
 | `mmio/` | Register 접근, Field 변경, 완료 대기 | Register Offset, Block 주소 |
 
-Clock API의 파일은 `ckc_`, Reset API의 파일은 `rst_`로 시작한다. Reset의 제어 코드는 모두 `common/ctrl/`에 있고,
+Clock API의 파일은 `ckc_`, Reset API의 파일은 `rst_`로 시작한다. Reset의 제어 코드는 모두 `common/reset/`에 있고,
 Chipset은 `include/rst_node.h`(Module 목록)와 `node/rst_target_node.c`(Module마다 Reset Bit와 Clock Mask Bit)만 둔다. Reset Register를 읽은 값이 쓴 값과 다른
-Chipset만 `ctrl/rst_node_reg.c`를 따로 둔다.
+Chipset만 `reset/rst_node_reg.c`를 따로 둔다.
 
 공통 제어 코드 `common/ctrl/ckc_target.c`는 Chipset이 구현한 `ckc_ctrl.h`, `ckc_osc.h`, `ckc_pll.h`의 함수로
-Register를 다룬다. Chipset Directory에 공통 파일과 이름이 같은 파일이 있으면 그 파일이 공통 파일을 대신한다.
+Register를 다룬다. Chipset Directory에 공통 파일과 이름이 같은 파일이 있으면 어느 Directory에 있든 그 파일이 공통 파일을 대신한다.
 이 구조에 맞지 않는 Chipset은 `<chip>/ctrl/ckc_target.c`를 직접 두고 `ckc_target.h`를 구현하면 된다. CMake를
 쓰지 않는 Board Build에서도 이때는 공통 파일을 빼야 한다. `host/`에도 같은 규칙을 적용한다.
 

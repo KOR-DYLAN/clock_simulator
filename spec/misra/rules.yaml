@@ -380,7 +380,7 @@ deviations:
 
   shared_interface:
     rules: ["8.13"]
-    files: ["drivers/ckc/*/ctrl/ckc_target_osc.c"]
+    files: ["drivers/ckc/*/osc/ckc_target_osc.c"]
     code: 'ckc_osc_round_rate'
     reason: "ckc_osc.h has one prototype for all chips, and on some of them the function changes the rate."
 

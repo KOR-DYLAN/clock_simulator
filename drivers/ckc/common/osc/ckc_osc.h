@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
 /*
- * Nodes that tell their own rate; <chipset>/ctrl/ckc_target_osc.c
+ * Nodes that tell their own rate; <chipset>/osc/ckc_target_osc.c
  *
  * These are the oscillators and clock inputs, where the way from a node to its source ends. A
  * chipset may add a node whose rate is not that of its source divided by a whole number.

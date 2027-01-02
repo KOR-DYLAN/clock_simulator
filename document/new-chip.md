@@ -33,8 +33,8 @@ make test TARGET=$new
 | 6 | `node/ckc_target_node.c` | Clock Tree: Node마다 이름, Parent, Register |
 | 7 | `include/ckc_pll_config.h` | PLL 설정 struct |
 | 8 | `pll/ckc_target_pll_spec.h`, `ckc_target_pll.c` | PLL 범위, 계산, 설정 순서 (`ckc_pll.h` 구현) |
-| 9 | `ctrl/ckc_target_osc.c` | Oscillator (`ckc_osc.h` 구현) |
-| 10 | `ctrl/ckc_target_ctrl.c` | mux, Divider, gate (`ckc_ctrl.h` 구현) |
+| 9 | `osc/ckc_target_osc.c` | Oscillator (`ckc_osc.h` 구현) |
+| 10 | `clock/ckc_target_ctrl.c` | mux, Divider, gate (`ckc_ctrl.h` 구현) |
 
 주파수 탐색, Argument 검사, Lock은 `common/`이 하므로 만들지 않는다. 구조에 맞지 않는 Chip은 [공통 파일을 대신](driver.md#driver-구조)할 수 있다.
 
