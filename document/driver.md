@@ -59,6 +59,15 @@ Delay, PLL Lock 대기를 포함하지 않는다. 여러 Core에서 호출하면
 **PLL 재설정:** Chipset에 따라 PLL을 재설정하는 동안 그 PLL에서 나오는 Clock이 끊긴다. 이런 Chipset에서는
 호출 전에 계속 동작해야 할 Clock을 다른 Source로 옮겨야 한다. 자세한 조건은 Chipset의 `ckc_node.h`에 있다.
 
+**Duty가 50 %여야 하는 Clock:** 대부분의 Divider는 짝수로 나눌 때만 Duty가 50 %다. 이런 Clock은
+`ckc_set_rate()`의 Flag에 `CKC_RATE_F_EVEN_DIV`를 더한다. 홀수로 나누는 설정을 빼고 찾으므로 주파수가 더 낮아질 수
+있다. Driver는 이 Flag를 기억하지 않는다. `ckc_set_parent()`, `ckc_mux_set_value()`, `ckc_div_set_value()`로 바꾼 뒤에는
+호출하는 쪽이 확인한다.
+
+```c
+ckc_set_rate(clock_id, rate, CKC_RATE_F_AUTO | CKC_RATE_F_EVEN_DIV);
+```
+
 **자동 Gating과 Clock Monitor:** Chipset에 따라 쓰지 않는 Clock을 Hardware가 멈추게 하거나(`ckc_set_auto_gate()`,
 `ckc_qch_set_mode()`), Clock이 범위를 벗어나는지 Hardware가 감시하게 할 수 있다(`ckc_monitor_start()`). 번호는 Chipset의
 `ckc_qch_id.h`와 `ckc_monitor_id.h`에 있다. 지원하지 않는 Chipset은 `-EOPNOTSUPP`를 반환한다.

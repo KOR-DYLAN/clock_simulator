@@ -35,6 +35,9 @@ int64_t ckc_clock_get_rate_for(const struct ckc_clock *clk, const struct ckc_clo
 /* The same for a source of clk, which may be a PLL as well */
 int64_t ckc_clock_get_source_rate(const struct ckc_clock *clk, uint32_t sel);
 
+/* Is the clock high for half of its cycle? By its dividers only: a PLL and an oscillator are. */
+bool ckc_clock_has_even_duty(const struct ckc_clock *clk);
+
 /* common/composite/ckc_choice.c */
 
 /* Can the hardware divide by div? */
@@ -42,6 +45,13 @@ bool ckc_ctrl_can_divide(const struct ckc_clock *clk, uint32_t div);
 
 /* Smallest divisor of the clock that brings src_rate down to rate, or 0 */
 uint32_t ckc_ctrl_find_div(const struct ckc_clock *clk, int64_t src_rate, int64_t rate);
+
+/*
+ * The same for the flags of a rate request, CKC_RATE_F_*: with CKC_RATE_F_EVEN_DIV, div or the next
+ * larger one that keeps the duty cycle at one half, or 0. src_even tells it about the source.
+ */
+uint32_t ckc_ctrl_keep_duty(const struct ckc_clock *clk, uint32_t div, bool src_even,
+                            uint32_t flags);
 
 /* Source and divisor for a rate; flags are CKC_RATE_F_*, and ctrl becomes the current state */
 int ckc_ctrl_find_rate(const struct ckc_clock *clk, int64_t rate, uint32_t flags,

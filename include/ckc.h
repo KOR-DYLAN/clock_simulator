@@ -44,10 +44,17 @@
  * CKC_RATE_F_AUTO lets the rate search pick any source of the mux that controls the rate.
  * CKC_RATE_F_SRC_CLK(src) fixes that mux to source select src; -ENODEV tells that this source has
  * no usable rate. ckc_parent_to_rate_flags() gives the flags for a parent.
+ *
+ * CKC_RATE_F_EVEN_DIV, together with either of them, is for a clock that must be high for half of
+ * its cycle. Most dividers reach that only with an even divisor, so the search leaves out the odd
+ * ones; 1 is fine when the source is such a clock itself. The rate may be lower than without the
+ * flag. The driver does not remember the flag, and ckc_set_parent(), ckc_mux_set_value() and
+ * ckc_div_set_value() do not know it. It changes nothing for a PLL or an oscillator.
  */
 #define CKC_RATE_F_AUTO         0U
 #define CKC_RATE_F_SRC_CLK_MASK 0x3FU
 #define CKC_RATE_F_FIXED        0x20000000U
+#define CKC_RATE_F_EVEN_DIV     0x40000000U
 #define CKC_RATE_F_SRC_CLK(src) (((uint32_t)(src) & CKC_RATE_F_SRC_CLK_MASK) | CKC_RATE_F_FIXED)
 #define CKC_RATE_F_GET_SRC_CLK(flags) ((uint32_t)(flags) & CKC_RATE_F_SRC_CLK_MASK)
 

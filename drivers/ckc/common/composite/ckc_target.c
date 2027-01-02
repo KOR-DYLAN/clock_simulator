@@ -94,6 +94,33 @@ int64_t ckc_clock_get_source_rate(const struct ckc_clock *clk, uint32_t sel)
     return ckc_clock_get_rate_for(ckc_clock_get(ckc_clock_get_parent(clk, sel)), clk);
 }
 
+/* The nearest divider that does not divide by 1 makes the duty cycle. */
+bool ckc_clock_has_even_duty(const struct ckc_clock *clk)
+{
+    const struct ckc_clock *cur = clk;
+    struct ckc_ctrl ctrl;
+    uint32_t depth = 0U;
+    bool even = false;
+
+    while ((cur != NULL) && (depth < CKC_TREE_DEPTH_MAX)) {
+        if ((ckc_clock_get_type(cur) == CKC_CLK_TYPE_PLL) || ckc_clock_is_osc(cur)) {
+            even = true;
+            cur = NULL;
+        } else {
+            ckc_clock_read(cur, NULL, &ctrl);
+            if (ctrl.div == 1U) {
+                cur = ckc_clock_get(ckc_clock_get_parent(cur, ctrl.sel));
+                depth++;
+            } else {
+                even = (ctrl.div != 0U) && ((ctrl.div % 2U) == 0U);
+                cur = NULL;
+            }
+        }
+    }
+
+    return even;
+}
+
 /* The clock itself may be off. */
 int ckc_target_get_rate(enum ckc_node_id node_id, int64_t *rate)
 {

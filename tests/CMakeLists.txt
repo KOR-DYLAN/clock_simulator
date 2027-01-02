@@ -21,6 +21,12 @@ target_include_directories(test_ckc PRIVATE . ${_target_dirs} $<TARGET_PROPERTY:
 target_link_libraries(test_ckc PRIVATE ckc)
 add_test(NAME ckc COMMAND test_ckc)
 
+# Even divisors only, at every clock.
+add_executable(test_ckc_duty test_ckc_duty.c)
+target_include_directories(test_ckc_duty PRIVATE . $<TARGET_PROPERTY:ckc,INCLUDE_DIRECTORIES>)
+target_link_libraries(test_ckc_duty PRIVATE ckc)
+add_test(NAME ckc_duty COMMAND test_ckc_duty)
+
 # Waits that time out, through the hook of the simulated registers.
 test_find(_source test_ckc_timeout.c)
 add_executable(test_ckc_timeout ${_source})

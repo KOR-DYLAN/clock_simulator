@@ -30,18 +30,36 @@ uint32_t ckc_ctrl_find_div(const struct ckc_clock *clk, int64_t src_rate, int64_
     return (div <= (int64_t)max_div) ? ckc_ctrl_round_div(clk, (uint32_t)div) : 0U;
 }
 
+uint32_t ckc_ctrl_keep_duty(const struct ckc_clock *clk, uint32_t div, bool src_even,
+                            uint32_t flags)
+{
+    uint32_t max_div = ckc_ctrl_get_max_div(clk);
+    uint32_t cur = div;
+
+    if (((flags & CKC_RATE_F_EVEN_DIV) != 0U) && ((cur != 1U) || !src_even)) {
+        while ((cur % 2U) != 0U) {
+            cur = (cur < max_div) ? ckc_ctrl_round_div(clk, cur + 1U) : 0U;
+        }
+    }
+
+    return cur;
+}
+
 /*
  * Take a source as the choice when it gives a higher rate, or the same one as the current source.
  * The result tells whether the source runs.
  */
 static bool ckc_ctrl_try_source(const struct ckc_clock *clk, uint32_t sel, int64_t limit,
-                                const struct ckc_ctrl *ctrl, struct ckc_ctrl_choice *choice)
+                                uint32_t flags, const struct ckc_ctrl *ctrl,
+                                struct ckc_ctrl_choice *choice)
 {
+    const struct ckc_clock *src = ckc_clock_get(ckc_clock_get_parent(clk, sel));
     struct ckc_ctrl_choice cur = { .sel = sel };
 
     cur.src_rate = ckc_clock_get_source_rate(clk, sel);
     if (cur.src_rate != 0) {
         cur.div = ckc_ctrl_find_div(clk, cur.src_rate, limit);
+        cur.div = ckc_ctrl_keep_duty(clk, cur.div, ckc_clock_has_even_duty(src), flags);
     }
     if (cur.div != 0U) {
         cur.rate = cur.src_rate / (int64_t)cur.div;
@@ -78,7 +96,7 @@ int ckc_ctrl_find_rate(const struct ckc_clock *clk, int64_t rate, uint32_t flags
 
         for (sel = 0U; sel < clk->num_parents; sel++) {
             if (!fixed || (sel == CKC_RATE_F_GET_SRC_CLK(flags))) {
-                if (ckc_ctrl_try_source(clk, sel, limit, ctrl, choice)) {
+                if (ckc_ctrl_try_source(clk, sel, limit, flags, ctrl, choice)) {
                     has_source = true;
                 }
             }
