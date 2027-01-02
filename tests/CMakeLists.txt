@@ -58,6 +58,43 @@ if(_source)
     add_test(NAME rst_module COMMAND test_rst_module)
 endif()
 
+# Order of the steps that stop and start a whole sub-system, for a chip with such sequences.
+test_find(_source test_rst_subsys.c)
+test_find(_steps test_rst_steps.h)
+if(_source AND _steps)
+    add_executable(test_rst_subsys ${_source})
+    target_include_directories(test_rst_subsys PRIVATE
+        . ${_target_dirs} $<TARGET_PROPERTY:ckc,INCLUDE_DIRECTORIES>
+    )
+    target_link_libraries(test_rst_subsys PRIVATE ckc)
+    target_link_options(test_rst_subsys PRIVATE -Wl,--wrap=ckc_mmio_bus_write32)
+    add_test(NAME rst_subsys COMMAND test_rst_subsys)
+endif()
+
+# Automatic clock gating, for a chip that has it.
+test_find(_source test_ckc_auto_gate.c)
+test_find(_samples test_ckc_qch_samples.h)
+if(_source AND _samples)
+    add_executable(test_ckc_auto_gate ${_source})
+    target_include_directories(test_ckc_auto_gate PRIVATE
+        . ${_target_dirs} $<TARGET_PROPERTY:ckc,INCLUDE_DIRECTORIES>
+    )
+    target_link_libraries(test_ckc_auto_gate PRIVATE ckc)
+    add_test(NAME ckc_auto_gate COMMAND test_ckc_auto_gate)
+endif()
+
+# Clock monitors, for a chip that has them.
+test_find(_source test_ckc_monitor.c)
+test_find(_samples test_ckc_monitor_samples.h)
+if(_source AND _samples)
+    add_executable(test_ckc_monitor ${_source})
+    target_include_directories(test_ckc_monitor PRIVATE
+        . ${_target_dirs} $<TARGET_PROPERTY:ckc,INCLUDE_DIRECTORIES>
+    )
+    target_link_libraries(test_ckc_monitor PRIVATE ckc)
+    add_test(NAME ckc_monitor COMMAND test_ckc_monitor)
+endif()
+
 # The tool API, for a chip that has a test of its clock setup.
 test_find(_source test_ckc_tool.c)
 if(CLOCK_TOOLS AND _source)
