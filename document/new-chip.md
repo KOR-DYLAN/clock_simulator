@@ -30,7 +30,7 @@ make test TARGET=$new
 | 3 | `mmio/ckc_target_offset.h` | Register Offset |
 | 4 | `include/ckc_node.h` | Node(Clock) 목록 |
 | 5 | `node/ckc_target_types.h` | Node 종류 |
-| 6 | `node/ckc_target_node.c` | Clock Tree: Node마다 이름, Parent, Register |
+| 6 | `node/ckc_target_node.c` | Clock Tree: Node마다 이름(소문자), Parent, Register |
 | 7 | `include/ckc_pll_config.h` | PLL 설정 struct |
 | 8 | `pll/ckc_target_pll_spec.h`, `ckc_target_pll.c` | PLL 범위, 계산, 설정 순서 (`ckc_pll.h` 구현) |
 | 9 | `osc/ckc_target_osc.c` | Oscillator (`ckc_osc.h` 구현) |
