@@ -5,6 +5,9 @@
  * A node is a module. It has a reset, a clock mask or both, mostly as the same bit of two
  * registers. The clocks themselves are in ckc.h. Both share the lock of ckc_set_lock_ops().
  *
+ * On some chips a node can also be a whole sub-system, whose reset takes several steps in a fixed
+ * order. rst_set_state() takes all of them. What the caller has to do before is in rst_node.h.
+ *
  * To take a module into use, set its ports and the rates of its clocks while it is in reset, and
  * release it with rst_set_state(). That is all for a module whose clocks the driver knows. When the
  * data sheet asks for more steps, such as for a bus or a PHY, the caller takes them.
@@ -14,7 +17,8 @@
  *
  *   -EINVAL  bad argument, such as a NULL pointer
  *   -ENOENT  no such node, or the node does not have this control
- *   -EBUSY   the module did not leave the reset in time
+ *   -EBUSY   the hardware did not answer in time; rst_node.h tells how to go on with a sub-system
+ *   -EPERM   another node has to change first; see rst_node.h
  *   -EIO     a register did not read back as written (CONFIG_MMIO_READBACK)
  */
 

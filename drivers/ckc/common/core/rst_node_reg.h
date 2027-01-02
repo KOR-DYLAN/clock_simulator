@@ -12,6 +12,9 @@
 /* Address of the register, or 0 when the module has no such bit or the build no such block */
 uintptr_t rst_bit_get_addr(const struct rst_bit *bit);
 
+/* Tells whether the bit asserts the reset or masks the clock. -ENOENT for NULL */
+int rst_bit_get(const struct rst_bit *bit, bool *active);
+
 /**
  * rst_bit_reg_read() - Get the value of the register
  * @bit: Reset or clock mask with an address

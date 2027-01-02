@@ -26,8 +26,14 @@ struct rst_sample {
  * defines RST_HAS_CLOCKS and has rst_clock_samples[] for them as well. RST_SLOW_SAMPLE is the
  * index of a node that takes time to leave its reset, on a chip that has some. RST_KEPT_BLOCK is a
  * block whose reset register does not read back as written, and RST_KEPT_VALUE all resets released.
+ * RST_FIRST_SINGLE is the first node that is a bit of its own. The nodes before it stand for
+ * several bits, which may be those of other nodes too, and have a test of the chip.
  */
 #include "test_rst_samples.h"
+
+#ifndef RST_FIRST_SINGLE
+#define RST_FIRST_SINGLE 0
+#endif
 
 #define NUM_SAMPLES (sizeof(rst_samples) / sizeof(rst_samples[0]))
 #ifdef RST_HAS_CLOCKS
@@ -180,7 +186,7 @@ static void test_samples(void)
     }
 
     /* a new register block needs a sample too */
-    for (i = 0; i < NUM_RST_NODE; i++) {
+    for (i = RST_FIRST_SINGLE; i < NUM_RST_NODE; i++) {
         if (rst_node_table[i].reset.block_id < CKC_NUM_SFR_BLOCKS) {
             CHECK_EQ(has_sample[rst_node_table[i].reset.block_id], true);
         }
@@ -205,7 +211,7 @@ static void test_clock_samples(void)
     }
 #endif
 
-    for (i = 0; i < NUM_RST_NODE; i++) {
+    for (i = RST_FIRST_SINGLE; i < NUM_RST_NODE; i++) {
         if (rst_node_table[i].clock.block_id < CKC_NUM_SFR_BLOCKS) {
             CHECK_EQ(has_sample[rst_node_table[i].clock.block_id], true);
         }
@@ -220,7 +226,7 @@ static const struct control *get_control(int index)
 /* Every control of every node goes to both states, and no other one follows it. */
 static void test_nodes_independent(void)
 {
-    enum { NUM_CONTROLS = 2 * NUM_RST_NODE };
+    enum { FIRST = 2 * RST_FIRST_SINGLE, NUM_CONTROLS = 2 * NUM_RST_NODE };
     static bool exists[NUM_CONTROLS];
     static bool states[NUM_CONTROLS];
     int num_changed;
@@ -229,22 +235,22 @@ static void test_nodes_independent(void)
     int other;
     int i;
 
-    for (i = 0; i < NUM_CONTROLS; i++) {
+    for (i = FIRST; i < NUM_CONTROLS; i++) {
         states[i] = i % 3 == 0;
         exists[i] = get_control(i)->set((enum rst_node_id)(i / 2), states[i]) == 0;
         CHECK_EQ(get_control(i)->get((enum rst_node_id)(i / 2), &active), exists[i] ? 0 : -ENOENT);
     }
-    for (i = 0; i < NUM_RST_NODE; i++) {
+    for (i = RST_FIRST_SINGLE; i < NUM_RST_NODE; i++) {
         CHECK_EQ(exists[2 * i] || exists[2 * i + 1], true);
     }
 
-    for (i = 0; i < NUM_CONTROLS; i++) {
+    for (i = FIRST; i < NUM_CONTROLS; i++) {
         for (step = 0; step < 2 && exists[i]; step++) {
             states[i] = !states[i];
             CHECK_EQ(get_control(i)->set((enum rst_node_id)(i / 2), states[i]), 0);
 
             num_changed = 0;
-            for (other = 0; other < NUM_CONTROLS; other++) {
+            for (other = FIRST; other < NUM_CONTROLS; other++) {
                 if (exists[other]) {
                     get_control(other)->get((enum rst_node_id)(other / 2), &active);
                     num_changed += active != states[other];

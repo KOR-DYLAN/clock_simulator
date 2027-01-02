@@ -78,7 +78,7 @@ static int rst_bit_set(const struct rst_bit *bit, bool active)
     return ret;
 }
 
-static int rst_bit_get(const struct rst_bit *bit, bool *active)
+int rst_bit_get(const struct rst_bit *bit, bool *active)
 {
     bool level;
     int ret = -ENOENT;

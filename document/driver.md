@@ -30,6 +30,9 @@ ckc_set_rate(clock_id, rate, 0U);
 rst_set_state(node_id, false);     /* Clock을 켜고 Reset을 푼다 */
 ```
 
+Chipset에 따라 Sub-system 전체가 Node 하나인 것도 있다. 이런 Node도 `rst_set_state()`로 멈추고 시작하며, Datasheet가
+정한 순서는 Driver가 지킨다. 호출하기 전에 할 일은 Chipset의 `rst_node.h`에 있다.
+
 설정을 유지한 채 Clock만 막으려면 `rst_set_clock()`을 쓴다. Reset이나 Mask 중 하나만 있는 Module도 있으며, 없는 쪽을
 부르면 `-ENOENT`를 반환한다.
 
@@ -93,9 +96,9 @@ Driver는 세 부분이다.
 | `mmio/` | Register Offset, Block 주소 |
 | `pll/`, `clock/`, `osc/` | PLL, mux·Divider·gate, Oscillator의 Register 제어. Module을 쓰는 Chipset은 Register Bit 정의와 그것을 Module에 넘기는 Table만 둔다 |
 
-Clock API의 파일은 `ckc_`, Reset API의 파일은 `rst_`로 시작한다. Reset의 제어 코드는 모두 `common/core/`에 있고,
-Chipset은 `include/rst_node.h`(Module 목록)와 `node/rst_target_node.c`(Module마다 Reset Bit와 Clock Mask Bit)만 둔다. Reset Register를 읽은 값이 쓴 값과 다른
-Chipset만 `reset/rst_node_reg.c`를 따로 둔다.
+Clock API의 파일은 `ckc_`, Reset API의 파일은 `rst_`로 시작한다. Reset의 제어 코드는 `common/core/`와
+`common/composite/rst_state.c`에 있고, Chipset은 `include/rst_node.h`(Module 목록)와 `node/rst_target_node.c`(Module마다
+Reset Bit와 Clock Mask Bit)만 둔다. Reset Register를 읽은 값이 쓴 값과 다른 Chipset만 `reset/rst_node_reg.c`를 따로 둔다.
 
 공통 제어 코드 `common/composite/ckc_target.c`는 Chipset이 구현한 `ckc_ctrl.h`, `ckc_osc.h`, `ckc_pll.h`의 함수로
 Register를 다룬다. Chipset Directory에 공통 파일과 이름이 같은 파일이 있으면 어느 Directory에 있든 그 파일이 공통 파일을 대신한다.
