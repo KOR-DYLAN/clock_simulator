@@ -5,10 +5,25 @@
 #include "ckc_core.h"
 #include "ckc_mmio.h"
 
+static uintptr_t ckc_clock_get_base(const struct ckc_clock *clk)
+{
+    return ckc_mmio_get_base((enum ckc_sfr_block_id)clk->block_id);
+}
+
+/* A build may leave out a register block: it has no address, and its nodes do not exist. */
 const struct ckc_clock *ckc_clock_get(enum ckc_node_id node_id)
 {
+    const struct ckc_clock *clk = NULL;
+
     /* CKC_INVALID_NODE_ID is negative and turns into a large unsigned value */
-    return ((uint32_t)node_id < (uint32_t)NUM_CKC_NODE) ? &ckc_clock_table[node_id] : NULL;
+    if ((uint32_t)node_id < (uint32_t)NUM_CKC_NODE) {
+        clk = &ckc_clock_table[node_id];
+        if (ckc_clock_get_base(clk) == 0U) {
+            clk = NULL;
+        }
+    }
+
+    return clk;
 }
 
 const struct ckc_clock *ckc_clock_get_typed(enum ckc_node_id node_id, enum ckc_clk_type type)
@@ -64,7 +79,7 @@ int ckc_clock_find_parent(const struct ckc_clock *clk, enum ckc_node_id parent_i
 
 uintptr_t ckc_clock_get_addr(const struct ckc_clock *clk)
 {
-    return ckc_mmio_get_base((enum ckc_sfr_block_id)clk->block_id) + clk->offset;
+    return ckc_clock_get_base(clk) + clk->offset;
 }
 
 /* The lock is needed because a 64-bit value is not one access on every CPU. */

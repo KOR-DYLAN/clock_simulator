@@ -20,7 +20,8 @@ struct rst_sample {
 
 /*
  * rst_samples[] of the chip, at least one node of every register block. RST_SLOW_SAMPLE is the
- * index of a node that takes time to leave its reset, on a chip that has some.
+ * index of a node that takes time to leave its reset, on a chip that has some. RST_KEPT_BLOCK is a
+ * block whose reset register does not read back as written, and RST_KEPT_VALUE all resets released.
  */
 #include "test_rst_samples.h"
 
@@ -95,16 +96,46 @@ static void check_change(const struct rst_sample *sample, uint32_t start, bool a
     CHECK_EQ(*reg, expected);
 }
 
+#ifdef RST_KEPT_BLOCK
+/* The driver goes by what it wrote, whatever the register reads. */
+static void check_kept(const struct rst_sample *sample)
+{
+    uint32_t mask = 1U << sample->bit;
+    volatile uint32_t *reg = get_reg(sample);
+
+    *reg = 0;
+    CHECK_EQ(rst_set_state(sample->id, true), 0);
+    CHECK_EQ(*reg, RST_KEPT_VALUE & ~mask);
+    *reg = mask;
+    CHECK_EQ(get_state(sample->id), true);
+    CHECK_EQ(rst_set_state(sample->id, false), 0);
+    CHECK_EQ(*reg, RST_KEPT_VALUE);
+    *reg = 0;
+    CHECK_EQ(get_state(sample->id), false);
+}
+#endif
+
+static void check_sample(const struct rst_sample *sample)
+{
+#ifdef RST_KEPT_BLOCK
+    if (sample->block_id == RST_KEPT_BLOCK) {
+        check_kept(sample);
+        return;
+    }
+#endif
+    check_change(sample, 0, true);
+    check_change(sample, 0, false);
+    check_change(sample, UINT32_MAX, true);
+    check_change(sample, UINT32_MAX, false);
+}
+
 static void test_samples(void)
 {
     uint32_t blocks = 0;
     uint32_t i;
 
     for (i = 0; i < NUM_SAMPLES; i++) {
-        check_change(&rst_samples[i], 0, true);
-        check_change(&rst_samples[i], 0, false);
-        check_change(&rst_samples[i], UINT32_MAX, true);
-        check_change(&rst_samples[i], UINT32_MAX, false);
+        check_sample(&rst_samples[i]);
 #ifdef CONFIG_NODE_NAMES
         CHECK_EQ(strcmp(rst_get_name(rst_samples[i].id), rst_samples[i].name), 0);
 #endif
