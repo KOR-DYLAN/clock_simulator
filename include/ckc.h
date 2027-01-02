@@ -232,7 +232,10 @@ int ckc_monitor_start(enum ckc_monitor_id monitor_id, int64_t rate, uint32_t tol
 int ckc_monitor_stop(enum ckc_monitor_id monitor_id);
 int ckc_monitor_get_status(enum ckc_monitor_id monitor_id, struct ckc_monitor_status *status);
 
-/* Measures the clock of a monitor that works; -ENODATA for one that does not */
+/*
+ * Measures the clock of a monitor that works. -ENODATA: it does not work. -EOPNOTSUPP: it only
+ * compares, and cannot measure. With an error the rate stays as it is.
+ */
 int ckc_monitor_get_rate(enum ckc_monitor_id monitor_id, int64_t *rate);
 
 #endif /* CKC_H */
