@@ -95,6 +95,18 @@ if(_source AND _samples)
     add_test(NAME ckc_auto_gate COMMAND test_ckc_auto_gate)
 endif()
 
+# Register blocks with a protection. The test looks at every register write.
+test_find(_source test_ckc_access.c)
+if(_source AND EXISTS ${PROJECT_SOURCE_DIR}/host/${CLOCK_TARGET_DIR}/ckc_sim_accessregs.c)
+    add_executable(test_ckc_access ${_source})
+    target_include_directories(test_ckc_access PRIVATE
+        . ${_target_dirs} $<TARGET_PROPERTY:ckc,INCLUDE_DIRECTORIES>
+    )
+    target_link_libraries(test_ckc_access PRIVATE ckc)
+    target_link_options(test_ckc_access PRIVATE -Wl,--wrap=ckc_mmio_bus_write32)
+    add_test(NAME ckc_access COMMAND test_ckc_access)
+endif()
+
 # Clock monitors, for a chip that has them.
 test_find(_source test_ckc_monitor.c)
 test_find(_samples test_ckc_monitor_samples.h)

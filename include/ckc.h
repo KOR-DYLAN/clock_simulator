@@ -9,6 +9,8 @@
  *   -ENODEV      the node cannot use this parent
  *   -ERANGE      the value does not fit the register field, or the list is too short
  *   -EPERM       no source or PLL setting gives the rate
+ *   -EACCES      the registers belong to another processor, or their write protection does not
+ *                open; the driver opens it before a change, and leaves it open
  *   -ESRCH       the rate search found no usable source
  *   -ENODATA     the clock has no rate, or the monitor does not work
  *   -EBUSY       the hardware did not take over a value in time

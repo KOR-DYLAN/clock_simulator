@@ -18,7 +18,9 @@
  *   -EINVAL      bad argument, such as a NULL pointer
  *   -ENOENT      no such node, or the node does not have this control
  *   -EBUSY       the hardware did not answer in time; rst_node.h tells how to go on
- *   -EPERM       another node has to change first; see rst_node.h
+ *   -EPERM       another node has to change first, see rst_node.h, or a clock of the module has no
+ *                rate yet
+ *   -EACCES      the registers belong to another processor, or their write protection does not open
  *   -EIO         a register did not read back as written (CONFIG_MMIO_READBACK)
  *   -EOPNOTSUPP  not supported by this chip
  */

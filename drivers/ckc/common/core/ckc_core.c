@@ -3,6 +3,7 @@
 
 #include "ckc_core.h"
 #include "ckc.h"
+#include "ckc_access.h"
 #include "ckc_clock.h"
 #include "ckc_pll.h"
 #include "ckc_target.h"
@@ -33,9 +34,9 @@ void ckc_set_delay_us_hook(void (*hook)(uint32_t us))
  * ckc_set_lock_ops() - Register the lock around register changes
  * @ops: Lock functions, which must stay valid, or NULL for no lock
  *
- * It is the lock of the resets in rst.h as well. Needed when several tasks, interrupts or cores call
- * the driver. Do not change it while the driver is in use. Calls that change the same node or PLL
- * must still not overlap.
+ * It is the lock of the resets in rst.h as well. Needed when several tasks, interrupts or cores
+ * call the driver. Do not change it while the driver is in use. Calls that change the same node or
+ * PLL must still not overlap.
  */
 void ckc_set_lock_ops(const struct ckc_lock_ops *ops)
 {
@@ -61,6 +62,14 @@ void ckc_delay_us(uint32_t us)
     if (ckc_delay_us_hook != NULL) {
         ckc_delay_us_hook(us);
     }
+}
+
+/* Before a change; an unknown node gets its error from the change itself. */
+static int ckc_open_node(enum ckc_node_id node_id)
+{
+    const struct ckc_clock *clk = ckc_clock_get(node_id);
+
+    return (clk != NULL) ? ckc_access_open(clk->block_id) : 0;
 }
 
 /**
@@ -99,7 +108,9 @@ int ckc_determine_rate(enum ckc_node_id node_id, struct ckc_rate_request *reques
  */
 int ckc_set_rate(enum ckc_node_id node_id, int64_t rate, uint32_t flags)
 {
-    return (rate < 0) ? -ERANGE : ckc_target_set_rate(node_id, rate, flags);
+    int ret = (rate < 0) ? -ERANGE : ckc_open_node(node_id);
+
+    return (ret != 0) ? ret : ckc_target_set_rate(node_id, rate, flags);
 }
 
 /**
@@ -152,7 +163,9 @@ int ckc_parent_to_rate_flags(enum ckc_node_id node_id, enum ckc_node_id parent_i
  */
 int ckc_set_parent(enum ckc_node_id node_id, enum ckc_node_id parent_id)
 {
-    return ckc_target_set_parent(node_id, parent_id);
+    int ret = ckc_open_node(node_id);
+
+    return (ret != 0) ? ret : ckc_target_set_parent(node_id, parent_id);
 }
 
 /**
@@ -207,7 +220,9 @@ int ckc_get_possible_parents(enum ckc_node_id node_id, enum ckc_node_id *parent_
  */
 int ckc_set_enable(enum ckc_node_id node_id, bool enable)
 {
-    return ckc_target_set_enable(node_id, enable);
+    int ret = ckc_open_node(node_id);
+
+    return (ret != 0) ? ret : ckc_target_set_enable(node_id, enable);
 }
 
 /**
@@ -273,7 +288,10 @@ int ckc_pll_set_config(enum ckc_node_id node_id, const union ckc_pll_config *con
     } else if (clk == NULL) {
         ret = -ENOENT;
     } else {
-        ret = ckc_pll_clk_set_config(clk, config);
+        ret = ckc_access_open(clk->block_id);
+        if (ret == 0) {
+            ret = ckc_pll_clk_set_config(clk, config);
+        }
     }
 
     return ret;
@@ -315,8 +333,9 @@ int ckc_pll_get_config(enum ckc_node_id node_id, union ckc_pll_config *config)
 int ckc_pll_set_sscg(enum ckc_node_id node_id, uint32_t mod_rate, uint32_t sel_pf)
 {
     const struct ckc_clock *clk = ckc_clock_get_typed(node_id, CKC_CLK_TYPE_PLL);
+    int ret = (clk != NULL) ? ckc_access_open(clk->block_id) : -ENOENT;
 
-    return (clk != NULL) ? ckc_pll_clk_set_sscg(clk, mod_rate, sel_pf) : -ENOENT;
+    return (ret != 0) ? ret : ckc_pll_clk_set_sscg(clk, mod_rate, sel_pf);
 }
 
 /**
@@ -376,7 +395,9 @@ int ckc_pll_get_max_rate(enum ckc_node_id node_id, int64_t *max_rate)
  */
 int ckc_mux_set_value(enum ckc_node_id node_id, uint32_t value)
 {
-    return ckc_target_mux_set_value(node_id, value);
+    int ret = ckc_open_node(node_id);
+
+    return (ret != 0) ? ret : ckc_target_mux_set_value(node_id, value);
 }
 
 /**
@@ -408,7 +429,9 @@ int ckc_mux_get_value(enum ckc_node_id node_id, uint32_t *value)
  */
 int ckc_div_set_value(enum ckc_node_id node_id, uint32_t value)
 {
-    return ckc_target_div_set_value(node_id, value);
+    int ret = ckc_open_node(node_id);
+
+    return (ret != 0) ? ret : ckc_target_div_set_value(node_id, value);
 }
 
 /**
@@ -440,7 +463,9 @@ int ckc_div_get_value(enum ckc_node_id node_id, uint32_t *value)
  */
 int ckc_gate_set_enable(enum ckc_node_id node_id, bool enable)
 {
-    return ckc_target_gate_set_enable(node_id, enable);
+    int ret = ckc_open_node(node_id);
+
+    return (ret != 0) ? ret : ckc_target_gate_set_enable(node_id, enable);
 }
 
 /**

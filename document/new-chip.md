@@ -38,6 +38,9 @@ make test TARGET=$new
 
 자동 Gating, Clock Monitor, Warm Reset은 지원할 때만 만든다. 없으면 `common/`의 기본 구현이 `-EOPNOTSUPP`를 반환한다.
 
+쓰기 보호가 걸린 Register Block이 있으면 `mmio/ckc_access.c`에 `ckc_access_open()`을 구현한다. Driver는 Block의
+Register를 바꾸기 전에 이 함수를 부른다. 없으면 만들지 않는다.
+
 주파수 탐색, Argument 검사, Lock은 `common/`이 하므로 만들지 않는다. 구조에 맞지 않는 Chip은 [공통 파일을 대신](driver.md#driver-구조)할 수 있다.
 
 ## 4. Reset: `drivers/ckc/<chip>/`

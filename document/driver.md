@@ -68,6 +68,10 @@ Delay, PLL Lock 대기를 포함하지 않는다. 여러 Core에서 호출하면
 ckc_set_rate(clock_id, rate, CKC_RATE_F_AUTO | CKC_RATE_F_EVEN_DIV);
 ```
 
+**쓰기 보호:** Chipset에 따라 쓰기 보호가 걸린 Register Block이 있다. Driver가 바꾸기 전에 열고, 연 채로 둔다. 다른
+Processor가 가진 Block이거나 보호가 열리지 않으면 아무것도 바꾸지 않고 `-EACCES`를 반환한다. 누가 Block을 갖는지는
+호출하는 쪽이 먼저 정한다.
+
 **자동 Gating과 Clock Monitor:** Chipset에 따라 쓰지 않는 Clock을 Hardware가 멈추게 하거나(`ckc_set_auto_gate()`,
 `ckc_qch_set_mode()`), Clock이 범위를 벗어나는지 Hardware가 감시하게 할 수 있다(`ckc_monitor_start()`). 번호는 Chipset의
 `ckc_qch_id.h`와 `ckc_monitor_id.h`에 있다. 지원하지 않는 Chipset은 `-EOPNOTSUPP`를 반환한다.
@@ -102,7 +106,7 @@ Driver는 세 부분이다.
 | `core/` | 공개 API의 Argument 검사, Lock, Delay, Reset과 Clock Mask |
 | `composite/` | Source 선택, Divider, Gate를 한 Node로 다루는 코드: Tree 탐색, Source와 Divider 선택, 주파수 한계 검사. Chipset이나 Module이 구현할 함수의 선언(`ckc_ctrl.h`, `ckc_osc.h`, `ckc_pll.h`) |
 | `node/` | Node Table 조회: Node, Parent, Register 주소 |
-| `mmio/` | Register 접근, Field 변경, 완료 대기 |
+| `mmio/` | Register 접근, Field 변경, 완료 대기, 쓰기 보호 열기(`ckc_access_open()`. 기본 구현은 아무것도 하지 않는다) |
 
 `<chip>/`의 Directory는 다음과 같다. 없는 종류는 만들지 않는다.
 

@@ -269,9 +269,17 @@ static void test_nodes_independent(void)
 static void test_states(void)
 {
     bool asserted;
+    int64_t rate;
     int step;
     int ret;
     int i;
+
+    /* some clocks have no valid divider after a reset, and a module does not start without one */
+    for (i = 0; i < NUM_CKC_NODE; i++) {
+        if (!ckc_get_rate((enum ckc_node_id)i, &rate) && rate == 0) {
+            (void)ckc_set_rate((enum ckc_node_id)i, 1000000, 0);
+        }
+    }
 
     for (i = 0; i < NUM_RST_NODE; i++) {
         ret = rst_get_state((enum rst_node_id)i, &asserted);

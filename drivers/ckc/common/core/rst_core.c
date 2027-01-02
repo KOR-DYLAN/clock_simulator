@@ -3,6 +3,7 @@
 
 #include "rst_core.h"
 #include "rst_node_reg.h"
+#include "ckc_access.h"
 #include "ckc_core.h"
 #include "ckc_mmio.h"
 
@@ -53,11 +54,9 @@ static int rst_bit_set(const struct rst_bit *bit, bool active)
     uint32_t mask;
     uint32_t reg;
     bool wait;
-    int ret;
+    int ret = (bit != NULL) ? ckc_access_open(bit->block_id) : -ENOENT;
 
-    if (bit == NULL) {
-        ret = -ENOENT;
-    } else {
+    if (ret == 0) {
         mask = rst_bit_get_mask(bit);
         wait = bit->slow && !active;
 
