@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
 /*
- * Register access of a reset or a clock mask. A chip with a special reset register has its own source
- * file.
+ * Register access of a reset or a clock mask. A chip with a special reset register has its own
+ * source file.
  */
 
 #ifndef RST_NODE_REG_H

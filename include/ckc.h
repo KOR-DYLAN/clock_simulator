@@ -50,16 +50,17 @@
 #define CKC_RATE_F_GET_SRC_CLK(flags) ((uint32_t)(flags) & CKC_RATE_F_SRC_CLK_MASK)
 
 struct ckc_rate_request {
-    int64_t rate; /* requested rate in, best rate out */
-    int64_t min_rate;
-    int64_t max_rate;
+    int64_t rate;     /* requested rate in, best rate out */
+    int64_t min_rate; /* not used */
+    int64_t max_rate; /* not used */
     enum ckc_node_id best_parent_id;
     int64_t best_parent_rate;
 };
 
 /*
- * Lock around each register read-modify-write, of clocks and resets alike. It is held for a few instructions only, never nested
- * and never during a delay or a wait. Calls from several cores need a spinlock with interrupts off.
+ * Lock around each register read-modify-write, of clocks and resets alike. It is held for a few
+ * instructions only, never nested and never during a delay or a wait. Calls from several cores need
+ * a spinlock with interrupts off.
  */
 struct ckc_lock_ops {
     void (*lock)(void);
@@ -70,6 +71,12 @@ void ckc_init(void);
 void ckc_set_delay_us_hook(void (*hook)(uint32_t us));
 void ckc_set_lock_ops(const struct ckc_lock_ops *ops);
 
+/*
+ * A change of a node changes all the clocks behind it: the rate, the source or the divider of a
+ * PLL, a mux or a divider. The driver keeps the node itself within its limit, but does not look at
+ * the clocks behind it. The caller makes sure that none of them becomes too fast, and slows those
+ * down first that would. ckc_get_rate() tells what they run at.
+ */
 int ckc_determine_rate(enum ckc_node_id node_id, struct ckc_rate_request *request, uint32_t flags);
 int ckc_set_rate(enum ckc_node_id node_id, int64_t rate, uint32_t flags);
 int ckc_get_rate(enum ckc_node_id node_id, int64_t *rate);

@@ -33,8 +33,9 @@ void ckc_set_delay_us_hook(void (*hook)(uint32_t us))
  * ckc_set_lock_ops() - Register the lock around register changes
  * @ops: Lock functions, which must stay valid, or NULL for no lock
  *
- * It is the lock of the resets in rst.h as well. Needed when several tasks, interrupts or cores call the driver. Do not change it while the driver
- * is in use. Calls that change the same node or PLL must still not overlap.
+ * It is the lock of the resets in rst.h as well. Needed when several tasks, interrupts or cores call
+ * the driver. Do not change it while the driver is in use. Calls that change the same node or PLL
+ * must still not overlap.
  */
 void ckc_set_lock_ops(const struct ckc_lock_ops *ops)
 {
@@ -76,6 +77,8 @@ int ckc_determine_rate(enum ckc_node_id node_id, struct ckc_rate_request *reques
 
     if (request == NULL) {
         ret = -EINVAL;
+    } else if (request->rate < 0) {
+        ret = -ERANGE;
     } else {
         ret = ckc_target_determine_rate(node_id, request, flags);
     }
@@ -89,11 +92,14 @@ int ckc_determine_rate(enum ckc_node_id node_id, struct ckc_rate_request *reques
  * @rate: Rate in Hz
  * @flags: CKC_RATE_F_*
  *
+ * The clocks behind the node change with it, and may become faster than they can take: see ckc.h
+ * for what the caller must do first.
+ *
  * Return: 0 or a negative error code.
  */
 int ckc_set_rate(enum ckc_node_id node_id, int64_t rate, uint32_t flags)
 {
-    return ckc_target_set_rate(node_id, rate, flags);
+    return (rate < 0) ? -ERANGE : ckc_target_set_rate(node_id, rate, flags);
 }
 
 /**

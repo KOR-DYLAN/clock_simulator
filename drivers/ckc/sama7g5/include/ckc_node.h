@@ -30,6 +30,8 @@
  * A clock whose source is off has the rate 0, and no node can select a source that is off. The
  * highest rate of CKC_FCLK assumes VDDCPU >= 1.22 V: 800 MHz need 1.12 V and 600 MHz 1.03 V.
  *
+ * The pin of CKC_AUDIOPLL_IO is on with any divisor above 1, so ckc_set_rate() may turn it on.
+ *
  * ckc_set_rate() takes the highest rate that is not above the requested one. ckc_div_set_value()
  * takes the divisor minus 1.
  */

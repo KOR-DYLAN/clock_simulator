@@ -217,7 +217,8 @@ const struct ckc_clock ckc_clock_table[NUM_CKC_NODE] = {
     CKC_DECLARE_FIXED(CKC_MAIN_RC, "main_rc", 12000000),
     CKC_DECLARE_EXTERNAL(CKC_MAIN_XTAL, "main_xtal", &ckc_main_xtal_rate),
 
-    CKC_DECLARE_SELECT(CKC_TD_SLCK, "td_slck", CKC_CLK_TYPE_OSC_MUX, SCKC__SFR, ckc_td_slck_parents, SCKC_CR,  0),
+    CKC_DECLARE_SELECT(CKC_TD_SLCK, "td_slck", CKC_CLK_TYPE_OSC_MUX, SCKC__SFR,
+                       ckc_td_slck_parents, SCKC_CR, 0),
     CKC_DECLARE_SELECT(CKC_MAINCK,  "mainck",  CKC_CLK_TYPE_OSC_MUX, PMC__SFR,  ckc_mainck_parents,  CKGR_MOR, 0),
 
     CKC_DECLARE_FRACPLL(CKC_CPUPLL,   "cpupll",   CKC_MAINCK,    0),

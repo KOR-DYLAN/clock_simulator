@@ -48,9 +48,7 @@ int ckc_target_set_rate(enum ckc_node_id node_id, int64_t rate, uint32_t flags)
     struct ckc_ctrl ctrl;
     int ret;
 
-    if (rate < 0) {
-        ret = -ERANGE;
-    } else if (clk == NULL) {
+    if (clk == NULL) {
         ret = -ENOENT;
     } else if (ckc_clock_get_type(clk) == CKC_CLK_TYPE_PLL) {
         ret = ckc_pll_clk_set_rate(clk, rate);

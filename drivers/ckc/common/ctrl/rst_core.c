@@ -44,7 +44,9 @@ static uint32_t rst_bit_get_mask(const struct rst_bit *bit)
     return (uint32_t)1U << bit->bit;
 }
 
-/* active: the module is in reset, or its clock stands. bit is NULL when the node does not have it. */
+/*
+ * active: the module is in reset, or its clock stands. bit is NULL when the node does not have it.
+ */
 static int rst_bit_set(const struct rst_bit *bit, bool active)
 {
     uint32_t mask;

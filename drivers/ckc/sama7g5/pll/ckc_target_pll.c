@@ -215,9 +215,10 @@ static bool ckc_pll_is_better(const struct ckc_pll_setting *cur,
 
 /*
  * The ratio is rounded down: a PLL a few Hz too fast would make a clock that asks for the full rate
- * take the next divisor.
+ * take the next divisor. Only at the lowest core rate it is rounded up, which may be too fast for the
+ * PLL: another divisor serves then.
  */
-static void ckc_pll_try_div(int64_t ref_rate, int64_t rate, int64_t div,
+static void ckc_pll_try_div(int64_t ref_rate, int64_t rate, int64_t div, int64_t max_rate,
                             struct ckc_pll_setting *best)
 {
     struct ckc_pll_setting cur = { .div = div };
@@ -228,7 +229,7 @@ static void ckc_pll_try_div(int64_t ref_rate, int64_t rate, int64_t div,
     }
     cur.rate = ckc_pll_calc_rate(ref_rate, cur.ratio, div);
 
-    if (ckc_pll_is_better(&cur, best, rate)) {
+    if ((cur.rate <= max_rate) && ckc_pll_is_better(&cur, best, rate)) {
         *best = cur;
     }
 }
@@ -237,6 +238,7 @@ static void ckc_pll_try_div(int64_t ref_rate, int64_t rate, int64_t div,
 static int ckc_pll_find_setting(const struct ckc_clock *clk, int64_t ref_rate, int64_t rate,
                                 struct ckc_pll_setting *best)
 {
+    int64_t max_rate = ckc_pll_max_rate[clk->bit];
     int64_t div;
     int ret;
 
@@ -246,7 +248,7 @@ static int ckc_pll_find_setting(const struct ckc_clock *clk, int64_t ref_rate, i
     if (ret == 0) {
         if (rate <= 0) {
             ret = -EPERM;
-        } else if (rate > ckc_pll_max_rate[clk->bit]) {
+        } else if (rate > max_rate) {
             ret = -EOVERFLOW;
         } else {
             for (div = 1; div <= CKC_PLL_DIV_MAX; div++) {
@@ -254,7 +256,7 @@ static int ckc_pll_find_setting(const struct ckc_clock *clk, int64_t ref_rate, i
                     break;
                 }
                 if ((rate * div) >= CKC_PLL_CORE_MIN) {
-                    ckc_pll_try_div(ref_rate, rate, div, best);
+                    ckc_pll_try_div(ref_rate, rate, div, max_rate, best);
                 }
             }
             if (best->rate != 0) {
@@ -415,7 +417,7 @@ static int ckc_pll_check_spread(const struct ckc_clock *clk, const struct ckc_fr
 int ckc_pll_clk_set_config(const struct ckc_clock *clk, const union ckc_pll_config *config)
 {
     const struct ckc_fracpll_config *cfg = &config->fracpll;
-    int64_t ratio = ((int64_t)cfg->mul * CKC_PLL_FRAC_ONE) + cfg->frac;
+    int64_t ratio = 0;
     int64_t ref_rate = ckc_clock_get_source_rate(clk, 0U);
     uint32_t ssr;
     int ret;
@@ -425,6 +427,7 @@ int ckc_pll_clk_set_config(const struct ckc_clock *clk, const union ckc_pll_conf
         (cfg->frac > CKC_PLL_FRAC_MAX)) {
         ret = -EDOM;
     } else {
+        ratio = ((int64_t)cfg->mul * CKC_PLL_FRAC_ONE) + cfg->frac;
         ret = ckc_pll_check_setting(clk, ref_rate, ratio, (int64_t)cfg->div);
     }
     if ((ret == 0) && cfg->spread_en) {
@@ -597,16 +600,31 @@ void ckc_pll_get_io(const struct ckc_clock *clk, uint32_t *div, bool *enable)
     *enable = ckc_pll_io_is_on(&regs);
 }
 
+/* The spread spectrum stops for the change and goes on after it. */
 int ckc_pll_set_io(const struct ckc_clock *clk, uint32_t div, bool enable)
 {
     struct ckc_pll_regs regs;
+    uint32_t ctrl0;
+    uint32_t ssr;
+    int ret = 0;
 
     ckc_pll_read_regs(clk->bit, &regs);
-    regs.ctrl0 &= ~(PMC_PLL_CTRL0_DIVIO | PMC_PLL_CTRL0_ENIOPLLCK);
-    regs.ctrl0 |= ckc_field_prep(PMC_PLL_CTRL0_DIVIO, div - 1U);
-    if (enable) {
-        regs.ctrl0 |= PMC_PLL_CTRL0_ENIOPLLCK;
+    ssr = regs.ssr;
+    ctrl0 = (regs.ctrl0 & ~(PMC_PLL_CTRL0_DIVIO | PMC_PLL_CTRL0_ENIOPLLCK)) |
+            ckc_field_prep(PMC_PLL_CTRL0_DIVIO, div - 1U) |
+            (enable ? PMC_PLL_CTRL0_ENIOPLLCK : 0U);
+
+    if (ctrl0 != regs.ctrl0) {
+        ret = ckc_pll_stop_spread(clk, &regs);
+        if (ret == 0) {
+            regs.ctrl0 = ctrl0;
+            ret = ckc_pll_write_regs(clk->bit, &regs);
+        }
+        if ((ret == 0) && (ssr != regs.ssr)) {
+            regs.ssr = ssr;
+            ret = ckc_pll_write_regs(clk->bit, &regs);
+        }
     }
 
-    return ckc_pll_write_regs(clk->bit, &regs);
+    return ret;
 }

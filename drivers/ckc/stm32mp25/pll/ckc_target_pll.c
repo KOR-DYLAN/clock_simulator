@@ -94,7 +94,8 @@ int64_t ckc_pll_clk_get_rate(const struct ckc_clock *clk)
 
 int ckc_pll_clk_get_rate_range(const struct ckc_clock *clk, int64_t *min_rate, int64_t *max_rate)
 {
-    *min_rate = CKC_PLL_VCO_MIN / CKC_PLL_OUTDIV_MAX;
+    /* rounded up, or the VCO would be too slow */
+    *min_rate = (CKC_PLL_VCO_MIN + CKC_PLL_OUTDIV_MAX - 1) / CKC_PLL_OUTDIV_MAX;
     *max_rate = ckc_pll_get_limit(clk);
 
     return 0;
@@ -312,7 +313,7 @@ static bool ckc_pll_is_modulated(const struct ckc_fracpll_config *cfg)
 static int ckc_pll_check_config(const struct ckc_clock *clk, const struct ckc_fracpll_config *cfg)
 {
     int64_t ref_rate = ckc_clock_get_source_rate(clk, 0U);
-    int64_t vco = ckc_pll_calc_rate(ref_rate, cfg, 1);
+    int64_t vco;
     int ret;
 
     if (!ckc_pll_are_dividers_valid(cfg)) {
@@ -324,6 +325,7 @@ static int ckc_pll_check_config(const struct ckc_clock *clk, const struct ckc_fr
     }
 
     if (ret == 0) {
+        vco = ckc_pll_calc_rate(ref_rate, cfg, 1);
         if ((vco < CKC_PLL_VCO_MIN) || (vco > CKC_PLL_VCO_MAX) ||
             (ckc_pll_calc_out_rate(ref_rate, cfg) > ckc_pll_get_limit(clk))) {
             ret = -EOVERFLOW;

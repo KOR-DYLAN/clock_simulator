@@ -10,7 +10,7 @@
 /*
  * Fractional PLL, the only model of this chip:
  *
- *   core = reference * (mul + frac / 2^22)     600 to 1000 MHz
+ *   core = reference * (mul + frac / 2^22)     600 to 1200 MHz
  *   rate = core / div
  *
  * Spread spectrum lowers the ratio by up to 64 * spread_step * spread_nstep / 2^22 and brings it
