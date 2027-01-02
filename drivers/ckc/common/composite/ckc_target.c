@@ -14,11 +14,6 @@
 /* More levels than any clock tree has, against an endless loop */
 #define CKC_TREE_DEPTH_MAX 10U
 
-void ckc_target_init(void)
-{
-    ckc_osc_init();
-}
-
 /* Rates */
 
 /* Rate of a PLL or an oscillator for a clock that takes it */
@@ -80,7 +75,7 @@ int64_t ckc_clock_get_rate_for(const struct ckc_clock *clk, const struct ckc_clo
             } else {
                 divisor *= (int64_t)ctrl.div;
                 cur_user = cur;
-                cur = ckc_clock_get(ckc_clock_get_parent(cur, ctrl.sel));
+                cur = ckc_clock_get_source(cur, ctrl.sel);
                 depth++;
             }
         }
@@ -91,7 +86,7 @@ int64_t ckc_clock_get_rate_for(const struct ckc_clock *clk, const struct ckc_clo
 
 int64_t ckc_clock_get_source_rate(const struct ckc_clock *clk, uint32_t sel)
 {
-    return ckc_clock_get_rate_for(ckc_clock_get(ckc_clock_get_parent(clk, sel)), clk);
+    return ckc_clock_get_rate_for(ckc_clock_get_source(clk, sel), clk);
 }
 
 /* The nearest divider that does not divide by 1 makes the duty cycle. */
@@ -109,7 +104,7 @@ bool ckc_clock_has_even_duty(const struct ckc_clock *clk)
         } else {
             ckc_clock_read(cur, NULL, &ctrl);
             if (ctrl.div == 1U) {
-                cur = ckc_clock_get(ckc_clock_get_parent(cur, ctrl.sel));
+                cur = ckc_clock_get_source(cur, ctrl.sel);
                 depth++;
             } else {
                 even = (ctrl.div != 0U) && ((ctrl.div % 2U) == 0U);
@@ -121,15 +116,24 @@ bool ckc_clock_has_even_duty(const struct ckc_clock *clk)
     return even;
 }
 
-/* The clock itself may be off. */
-int ckc_target_get_rate(enum ckc_node_id node_id, int64_t *rate)
+/**
+ * ckc_get_rate() - Get the current rate of a node
+ * @node_id: Clock node
+ * @rate: Rate in Hz
+ *
+ * Return: 0 or a negative error code.
+ */
+int ckc_get_rate(enum ckc_node_id node_id, int64_t *rate)
 {
     const struct ckc_clock *clk = ckc_clock_get(node_id);
-    int ret = -ENOENT;
+    int ret = 0;
 
-    if (clk != NULL) {
+    if (rate == NULL) {
+        ret = -EINVAL;
+    } else if (clk == NULL) {
+        ret = -ENOENT;
+    } else {
         *rate = ckc_clock_get_rate_for(clk, NULL);
-        ret = 0;
     }
 
     return ret;
@@ -137,19 +141,30 @@ int ckc_target_get_rate(enum ckc_node_id node_id, int64_t *rate)
 
 /* Parents */
 
-int ckc_target_parent_to_rate_flags(enum ckc_node_id node_id, enum ckc_node_id parent_id,
-                                    uint32_t *flags)
+/**
+ * ckc_parent_to_rate_flags() - Get the rate flags that select a parent
+ * @node_id: Clock node
+ * @parent_id: Parent node
+ * @flags: CKC_RATE_F_*; CKC_RATE_F_AUTO for a node without a source select
+ *
+ * Return: 0 or a negative error code.
+ */
+int ckc_parent_to_rate_flags(enum ckc_node_id node_id, enum ckc_node_id parent_id, uint32_t *flags)
 {
     const struct ckc_clock *clk = ckc_clock_get(node_id);
-    int ret = -ENOENT;
     uint32_t sel;
+    int ret;
 
-    *flags = CKC_RATE_F_AUTO;
-
-    if ((clk != NULL) && (clk->num_parents != 0U)) {
-        ret = ckc_clock_find_parent(clk, parent_id, &sel);
-        if ((ret == 0) && (clk->num_parents > 1U)) {
-            *flags = CKC_RATE_F_SRC_CLK(sel);
+    if (flags == NULL) {
+        ret = -EINVAL;
+    } else {
+        *flags = CKC_RATE_F_AUTO;
+        ret = -ENOENT;
+        if ((clk != NULL) && (clk->num_parents != 0U)) {
+            ret = ckc_clock_find_parent(clk, parent_id, &sel);
+            if ((ret == 0) && (clk->num_parents > 1U)) {
+                *flags = CKC_RATE_F_SRC_CLK(sel);
+            }
         }
     }
 
@@ -172,63 +187,91 @@ int ckc_target_set_parent(enum ckc_node_id node_id, enum ckc_node_id parent_id)
     return ret;
 }
 
-int ckc_target_get_parent(enum ckc_node_id node_id, enum ckc_node_id *parent_id)
+/**
+ * ckc_get_parent() - Get the current parent of a node
+ * @node_id: Clock node
+ * @parent_id: Current parent
+ *
+ * Return: 0 or a negative error code.
+ */
+int ckc_get_parent(enum ckc_node_id node_id, enum ckc_node_id *parent_id)
 {
     const struct ckc_clock *clk = ckc_clock_get(node_id);
     uint32_t sel = 0U;
     int ret = 0;
 
-    if ((clk == NULL) || (clk->num_parents == 0U)) {
+    if (parent_id == NULL) {
+        ret = -EINVAL;
+    } else if ((clk == NULL) || (clk->num_parents == 0U)) {
         ret = -ENOENT;
-    } else if (clk->num_parents > 1U) {
-        ret = ckc_target_mux_get_value(node_id, &sel);
     } else {
-        /* the only parent */
-    }
-
-    if (ret == 0) {
-        *parent_id = ckc_clock_get_parent(clk, sel);
-        if (*parent_id != CKC_INVALID_NODE_ID) {
-            ret = 0;
-        } else {
-            ret = -ENODEV;
+        if (clk->num_parents > 1U) {
+            ret = ckc_mux_get_value(node_id, &sel);
+        }
+        if (ret == 0) {
+            *parent_id = ckc_clock_get_parent(clk, sel);
+            if (*parent_id == CKC_INVALID_NODE_ID) {
+                ret = -ENODEV;
+            }
         }
     }
 
     return ret;
 }
 
-/* -ERANGE means that the list does not fit; the count is 0 then. */
-int ckc_target_get_possible_parents(enum ckc_node_id node_id, enum ckc_node_id *parent_ids,
-                                    uint16_t max_parents, uint16_t *num_parents)
+/* -ERANGE means that the list does not fit; the count stays as it is then. */
+static int ckc_clock_list_parents(const struct ckc_clock *clk, enum ckc_node_id *parent_ids,
+                                  uint16_t max_parents, uint16_t *num_parents)
 {
-    const struct ckc_clock *clk = ckc_clock_get(node_id);
     enum ckc_node_id parent_id;
     uint16_t count = 0U;
     uint32_t sel;
     int ret = 0;
 
-    *num_parents = 0U;
-
-    if (max_parents == 0U) {
-        ret = -ERANGE;
-    } else if ((clk == NULL) || (clk->num_parents == 0U)) {
-        ret = -ENOENT;
-    } else {
-        for (sel = 0U; sel < clk->num_parents; sel++) {
-            parent_id = ckc_clock_get_parent(clk, sel);
-            if (parent_id != CKC_INVALID_NODE_ID) {
-                if (count == max_parents) {
-                    ret = -ERANGE;
-                    break;
-                }
-                parent_ids[count] = parent_id;
-                count++;
+    for (sel = 0U; sel < clk->num_parents; sel++) {
+        parent_id = ckc_clock_get_parent(clk, sel);
+        if (parent_id != CKC_INVALID_NODE_ID) {
+            if (count == max_parents) {
+                ret = -ERANGE;
+                break;
             }
+            parent_ids[count] = parent_id;
+            count++;
         }
     }
     if (ret == 0) {
         *num_parents = count;
+    }
+
+    return ret;
+}
+
+/**
+ * ckc_get_possible_parents() - List the parents a node can select
+ * @node_id: Clock node
+ * @parent_ids: Parents
+ * @max_parents: Number of entries in @parent_ids
+ * @num_parents: Number of entries written
+ *
+ * Return: 0, -ERANGE if @parent_ids is too short, or another negative error code.
+ */
+int ckc_get_possible_parents(enum ckc_node_id node_id, enum ckc_node_id *parent_ids,
+                             uint16_t max_parents, uint16_t *num_parents)
+{
+    const struct ckc_clock *clk = ckc_clock_get(node_id);
+    int ret;
+
+    if ((parent_ids == NULL) || (num_parents == NULL)) {
+        ret = -EINVAL;
+    } else {
+        *num_parents = 0U;
+        if (max_parents == 0U) {
+            ret = -ERANGE;
+        } else if ((clk == NULL) || (clk->num_parents == 0U)) {
+            ret = -ENOENT;
+        } else {
+            ret = ckc_clock_list_parents(clk, parent_ids, max_parents, num_parents);
+        }
     }
 
     return ret;
@@ -287,14 +330,22 @@ int ckc_target_set_enable(enum ckc_node_id node_id, bool enable)
     return ret;
 }
 
-/* Clocks without a switch report enabled. */
-int ckc_target_get_enable(enum ckc_node_id node_id, bool *enable)
+/**
+ * ckc_get_enable() - Tell whether a node is on
+ * @node_id: Clock node
+ * @enable: true while the node is on
+ *
+ * Return: 0 or a negative error code.
+ */
+int ckc_get_enable(enum ckc_node_id node_id, bool *enable)
 {
     const struct ckc_clock *clk = ckc_clock_get(node_id);
     struct ckc_ctrl ctrl;
     int ret = 0;
 
-    if (clk == NULL) {
+    if (enable == NULL) {
+        ret = -EINVAL;
+    } else if (clk == NULL) {
         ret = -ENOENT;
     } else if (ckc_clock_is_osc(clk)) {
         *enable = ckc_osc_get_enable(clk);
@@ -304,16 +355,10 @@ int ckc_target_get_enable(enum ckc_node_id node_id, bool *enable)
         ckc_ctrl_read(clk, &ctrl);
         *enable = ctrl.en;
     } else {
-        ret = ckc_target_gate_get_enable(node_id, enable);
+        ret = ckc_gate_get_enable(node_id, enable);
     }
 
     return ret;
-}
-
-/* There is no node for a reserved bit. */
-bool ckc_target_is_reserved_node(enum ckc_node_id node_id)
-{
-    return ckc_clock_get(node_id) == NULL;
 }
 
 int ckc_target_gate_set_enable(enum ckc_node_id node_id, bool enable)
@@ -323,17 +368,26 @@ int ckc_target_gate_set_enable(enum ckc_node_id node_id, bool enable)
     return (clk != NULL) ? ckc_periph_set_enable(clk, enable) : -ENOENT;
 }
 
-/* Nodes without a clock gate report enabled. */
-int ckc_target_gate_get_enable(enum ckc_node_id node_id, bool *enable)
+/**
+ * ckc_gate_get_enable() - Tell whether a clock gate is open
+ * @node_id: Gate node
+ * @enable: true while the clock passes
+ *
+ * Return: 0 or a negative error code.
+ */
+int ckc_gate_get_enable(enum ckc_node_id node_id, bool *enable)
 {
     const struct ckc_clock *clk = ckc_clock_get(node_id);
     bool is_gate;
-    int ret = -ENOENT;
+    int ret = 0;
 
-    if (clk != NULL) {
+    if (enable == NULL) {
+        ret = -EINVAL;
+    } else if (clk == NULL) {
+        ret = -ENOENT;
+    } else {
         is_gate = (ckc_clock_get_type(clk) == CKC_CLK_TYPE_GATE);
         *enable = is_gate ? ckc_periph_get_enable(clk) : true;
-        ret = 0;
     }
 
     return ret;
@@ -368,16 +422,26 @@ int ckc_target_mux_set_value(enum ckc_node_id node_id, uint32_t value)
     return ret;
 }
 
-int ckc_target_mux_get_value(enum ckc_node_id node_id, uint32_t *value)
+/**
+ * ckc_mux_get_value() - Read the source select of a node
+ * @node_id: Clock node with a source select
+ * @value: Source select
+ *
+ * Return: 0 or a negative error code.
+ */
+int ckc_mux_get_value(enum ckc_node_id node_id, uint32_t *value)
 {
     const struct ckc_clock *clk = ckc_clock_get(node_id);
     struct ckc_ctrl ctrl;
-    int ret = -ENOENT;
+    int ret = 0;
 
-    if ((clk != NULL) && (clk->num_parents > 1U)) {
+    if (value == NULL) {
+        ret = -EINVAL;
+    } else if ((clk == NULL) || (clk->num_parents <= 1U)) {
+        ret = -ENOENT;
+    } else {
         ckc_ctrl_read(clk, &ctrl);
         *value = ctrl.sel;
-        ret = 0;
     }
 
     return ret;
@@ -413,17 +477,27 @@ int ckc_target_div_set_value(enum ckc_node_id node_id, uint32_t value)
     return ret;
 }
 
-int ckc_target_div_get_value(enum ckc_node_id node_id, uint32_t *value)
+/**
+ * ckc_div_get_value() - Read the divider field of a node
+ * @node_id: Clock node with a divider
+ * @value: Divider field; the source is divided by @value + 1
+ *
+ * Return: 0 or a negative error code.
+ */
+int ckc_div_get_value(enum ckc_node_id node_id, uint32_t *value)
 {
     const struct ckc_clock *clk = ckc_clock_get(node_id);
     struct ckc_ctrl ctrl;
-    int ret = -ENOENT;
+    int ret = 0;
 
-    if (ckc_clock_has_divider(clk)) {
+    if (value == NULL) {
+        ret = -EINVAL;
+    } else if (!ckc_clock_has_divider(clk)) {
+        ret = -ENOENT;
+    } else {
         ckc_ctrl_read(clk, &ctrl);
         if (ctrl.div != 0U) {
             *value = ctrl.div - 1U;
-            ret = 0;
         } else {
             ret = -ENODATA;
         }

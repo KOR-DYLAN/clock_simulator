@@ -6,7 +6,6 @@
 
 #ifdef CONFIG_TRACE
 #include "ckc.h"
-#include "ckc_target.h"
 #include "rst.h"
 
 /* Digits of a 64-bit number, the sign and the end of the text */
@@ -236,7 +235,7 @@ void ckc_trace_clock_result(const char *func, enum ckc_node_id node_id, int ret)
 
     ckc_trace_result(func, ret);
     if ((ret == 0) && ckc_trace_has_readback()) {
-        if (ckc_target_get_rate(node_id, &rate) == 0) {
+        if (ckc_get_rate(node_id, &rate) == 0) {
             ckc_trace_text("  rate  ");
             ckc_trace_put_dec(rate);
             ckc_trace_text(" Hz\n");

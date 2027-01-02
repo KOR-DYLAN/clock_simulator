@@ -107,6 +107,10 @@ const struct ckc_clock *ckc_clock_get(enum ckc_node_id node_id);
 const struct ckc_clock *ckc_clock_get_typed(enum ckc_node_id node_id, enum ckc_clk_type type);
 
 enum ckc_node_id ckc_clock_get_parent(const struct ckc_clock *clk, uint32_t sel);
+
+/* The same as a clock; NULL when nothing is connected to the select value */
+const struct ckc_clock *ckc_clock_get_source(const struct ckc_clock *clk, uint32_t sel);
+
 int ckc_clock_find_parent(const struct ckc_clock *clk, enum ckc_node_id parent_id, uint32_t *sel);
 uintptr_t ckc_clock_get_addr(const struct ckc_clock *clk);
 

@@ -53,7 +53,7 @@ static bool ckc_ctrl_try_source(const struct ckc_clock *clk, uint32_t sel, int64
                                 uint32_t flags, const struct ckc_ctrl *ctrl,
                                 struct ckc_ctrl_choice *choice)
 {
-    const struct ckc_clock *src = ckc_clock_get(ckc_clock_get_parent(clk, sel));
+    const struct ckc_clock *src = ckc_clock_get_source(clk, sel);
     struct ckc_ctrl_choice cur = { .sel = sel };
 
     cur.src_rate = ckc_clock_get_source_rate(clk, sel);
@@ -122,6 +122,34 @@ int ckc_ctrl_change(const struct ckc_clock *clk, const struct ckc_ctrl *old,
     bool same = (choice->sel == old->sel) && (choice->div == old->div);
 
     return same ? 0 : ckc_ctrl_set(clk, old, choice);
+}
+
+int ckc_ctrl_determine_rate(const struct ckc_clock *clk, struct ckc_rate_request *request,
+                            uint32_t flags)
+{
+    struct ckc_ctrl_choice choice;
+    struct ckc_ctrl ctrl;
+    int ret;
+
+    ret = ckc_ctrl_find_rate(clk, request->rate, flags, &ctrl, &choice);
+    if (ret == 0) {
+        request->rate = choice.rate;
+        request->best_parent_id = ckc_clock_get_parent(clk, choice.sel);
+        request->best_parent_rate = choice.src_rate;
+    }
+
+    return ret;
+}
+
+int ckc_ctrl_set_rate(const struct ckc_clock *clk, int64_t rate, uint32_t flags)
+{
+    struct ckc_ctrl_choice choice;
+    struct ckc_ctrl ctrl;
+    int ret;
+
+    ret = ckc_ctrl_find_rate(clk, rate, flags, &ctrl, &choice);
+
+    return (ret != 0) ? ret : ckc_ctrl_change(clk, &ctrl, &choice);
 }
 
 int ckc_ctrl_change_checked(const struct ckc_clock *clk, const struct ckc_ctrl *old,

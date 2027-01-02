@@ -159,7 +159,7 @@ void ckc_ctrl_read(const struct ckc_clock *clk, struct ckc_ctrl *ctrl)
     switch (ckc_clock_get_type(clk)) {
     case CKC_CLK_TYPE_OSC_MUX:
         ctrl->sel = ckc_osc_get_select(clk);
-        ctrl->en = ckc_osc_get_enable(ckc_clock_get(ckc_clock_get_parent(clk, ctrl->sel)));
+        ctrl->en = ckc_osc_get_enable(ckc_clock_get_source(clk, ctrl->sel));
         break;
     case CKC_CLK_TYPE_PLL_IO:
         ckc_pll_get_io(clk, &ctrl->div, &ctrl->en);

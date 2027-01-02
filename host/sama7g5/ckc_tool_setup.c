@@ -62,8 +62,8 @@ static int ckc_setup_program_pll(enum ckc_node_id pll_id, int64_t rate)
 
     feeds_cpu = ckc_setup_uses(CKC_FCLK, pll_id);
     if (feeds_cpu) {
-        ret = ckc_target_mux_get_value(CKC_FCLK, &sel);
-        ret = ret ? ret : ckc_target_div_get_value(CKC_FCLK, &div);
+        ret = ckc_mux_get_value(CKC_FCLK, &sel);
+        ret = ret ? ret : ckc_div_get_value(CKC_FCLK, &div);
         ret = ret ? ret : ckc_target_set_parent(CKC_FCLK, CKC_MAINCK);
     }
     ret = ret ? ret : ckc_target_set_rate(pll_id, rate, 0);
@@ -72,7 +72,7 @@ static int ckc_setup_program_pll(enum ckc_node_id pll_id, int64_t rate)
         return ret;
     }
 
-    ret = ckc_target_get_rate(pll_id, &pll_rate);
+    ret = ckc_get_rate(pll_id, &pll_rate);
 
     return ret ? ret
                : ckc_target_set_rate(CKC_FCLK, pll_rate / ((int64_t)div + 1),
@@ -108,7 +108,7 @@ static int ckc_setup_pll_io(enum ckc_node_id node_id, int64_t rate)
         return -EBUSY;
     }
     ret = ckc_setup_start_ref(pll_id);
-    ret = ret ? ret : ckc_target_get_rate(CKC_MAIN_XTAL, &ref_rate);
+    ret = ret ? ret : ckc_get_rate(CKC_MAIN_XTAL, &ref_rate);
     if (ret) {
         return ret;
     }
@@ -252,7 +252,7 @@ static int ckc_setup_select_pll(enum ckc_node_id node_id, enum ckc_node_id pll_i
                                    clk->num_parents > 1 ? CKC_RATE_F_SRC_CLK(sel) : 0);
     }
     if (node_id == CKC_MCK0) {
-        ret = ckc_target_get_rate(pll_id, &pll_rate);
+        ret = ckc_get_rate(pll_id, &pll_rate);
         ret = ret ? ret : ckc_setup_select_pll(CKC_FCLK, pll_id, pll_rate);
         return ret ? ret : ckc_target_set_rate(node_id, rate, 0);
     }

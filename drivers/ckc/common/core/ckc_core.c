@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: BSD-3-Clause
-/* Public API: argument checks in front of the chip code. */
+/*
+ * Public API: every change, with its trace and the write protection of its registers. The functions
+ * that only read a clock are in composite/ckc_target.c, those of a PLL are here.
+ */
 
 #include "ckc_core.h"
 #include "ckc.h"
 #include "ckc_access.h"
 #include "ckc_clock.h"
+#include "ckc_osc.h"
 #include "ckc_pll.h"
 #include "ckc_target.h"
 #include "ckc_trace.h"
@@ -22,7 +26,7 @@ void ckc_init(void)
 {
     ckc_trace_call("ckc_init");
     ckc_trace_run();
-    ckc_target_init();
+    ckc_osc_init();
     ckc_trace_result("ckc_init", 0);
 }
 
@@ -133,47 +137,6 @@ int ckc_set_rate(enum ckc_node_id node_id, int64_t rate, uint32_t flags)
 }
 
 /**
- * ckc_get_rate() - Get the current rate of a node
- * @node_id: Clock node
- * @rate: Rate in Hz
- *
- * Return: 0 or a negative error code.
- */
-int ckc_get_rate(enum ckc_node_id node_id, int64_t *rate)
-{
-    int ret;
-
-    if (rate == NULL) {
-        ret = -EINVAL;
-    } else {
-        ret = ckc_target_get_rate(node_id, rate);
-    }
-
-    return ret;
-}
-
-/**
- * ckc_parent_to_rate_flags() - Get the rate flags that select a parent
- * @node_id: Clock node
- * @parent_id: Parent node
- * @flags: CKC_RATE_F_*; CKC_RATE_F_AUTO for a node without a source select
- *
- * Return: 0 or a negative error code.
- */
-int ckc_parent_to_rate_flags(enum ckc_node_id node_id, enum ckc_node_id parent_id, uint32_t *flags)
-{
-    int ret;
-
-    if (flags == NULL) {
-        ret = -EINVAL;
-    } else {
-        ret = ckc_target_parent_to_rate_flags(node_id, parent_id, flags);
-    }
-
-    return ret;
-}
-
-/**
  * ckc_set_parent() - Select the parent of a node
  * @node_id: Clock node
  * @parent_id: New parent
@@ -194,49 +157,6 @@ int ckc_set_parent(enum ckc_node_id node_id, enum ckc_node_id parent_id)
     }
 
     ckc_trace_clock_result("ckc_set_parent", node_id, ret);
-
-    return ret;
-}
-
-/**
- * ckc_get_parent() - Get the current parent of a node
- * @node_id: Clock node
- * @parent_id: Current parent
- *
- * Return: 0 or a negative error code.
- */
-int ckc_get_parent(enum ckc_node_id node_id, enum ckc_node_id *parent_id)
-{
-    int ret;
-
-    if (parent_id == NULL) {
-        ret = -EINVAL;
-    } else {
-        ret = ckc_target_get_parent(node_id, parent_id);
-    }
-
-    return ret;
-}
-
-/**
- * ckc_get_possible_parents() - List the parents a node can select
- * @node_id: Clock node
- * @parent_ids: Parents
- * @max_parents: Number of entries in @parent_ids
- * @num_parents: Number of entries written
- *
- * Return: 0, -ERANGE if @parent_ids is too short, or another negative error code.
- */
-int ckc_get_possible_parents(enum ckc_node_id node_id, enum ckc_node_id *parent_ids,
-                             uint16_t max_parents, uint16_t *num_parents)
-{
-    int ret;
-
-    if ((parent_ids == NULL) || (num_parents == NULL)) {
-        ret = -EINVAL;
-    } else {
-        ret = ckc_target_get_possible_parents(node_id, parent_ids, max_parents, num_parents);
-    }
 
     return ret;
 }
@@ -267,26 +187,6 @@ int ckc_set_enable(enum ckc_node_id node_id, bool enable)
 }
 
 /**
- * ckc_get_enable() - Tell whether a node is on
- * @node_id: Clock node
- * @enable: true while the node is on
- *
- * Return: 0 or a negative error code.
- */
-int ckc_get_enable(enum ckc_node_id node_id, bool *enable)
-{
-    int ret;
-
-    if (enable == NULL) {
-        ret = -EINVAL;
-    } else {
-        ret = ckc_target_get_enable(node_id, enable);
-    }
-
-    return ret;
-}
-
-/**
  * ckc_is_reserved_node() - Tell whether a node id stands for no clock
  * @node_id: Clock node
  *
@@ -294,7 +194,7 @@ int ckc_get_enable(enum ckc_node_id node_id, bool *enable)
  */
 bool ckc_is_reserved_node(enum ckc_node_id node_id)
 {
-    return ckc_target_is_reserved_node(node_id);
+    return ckc_clock_get(node_id) == NULL;
 }
 
 #ifdef CONFIG_NODE_NAMES
@@ -410,14 +310,14 @@ int ckc_pll_get_min_rate(enum ckc_node_id node_id, int64_t *min_rate)
 {
     const struct ckc_clock *clk = ckc_clock_get_typed(node_id, CKC_CLK_TYPE_PLL);
     int64_t max_rate;
-    int ret;
+    int ret = 0;
 
     if (min_rate == NULL) {
         ret = -EINVAL;
     } else if (clk == NULL) {
         ret = -ENOENT;
     } else {
-        ret = ckc_pll_clk_get_rate_range(clk, min_rate, &max_rate);
+        ckc_pll_clk_get_rate_range(clk, min_rate, &max_rate);
     }
 
     return ret;
@@ -434,14 +334,14 @@ int ckc_pll_get_max_rate(enum ckc_node_id node_id, int64_t *max_rate)
 {
     const struct ckc_clock *clk = ckc_clock_get_typed(node_id, CKC_CLK_TYPE_PLL);
     int64_t min_rate;
-    int ret;
+    int ret = 0;
 
     if (max_rate == NULL) {
         ret = -EINVAL;
     } else if (clk == NULL) {
         ret = -ENOENT;
     } else {
-        ret = ckc_pll_clk_get_rate_range(clk, &min_rate, max_rate);
+        ckc_pll_clk_get_rate_range(clk, &min_rate, max_rate);
     }
 
     return ret;
@@ -473,26 +373,6 @@ int ckc_mux_set_value(enum ckc_node_id node_id, uint32_t value)
 }
 
 /**
- * ckc_mux_get_value() - Read the source select of a node
- * @node_id: Clock node with a source select
- * @value: Source select
- *
- * Return: 0 or a negative error code.
- */
-int ckc_mux_get_value(enum ckc_node_id node_id, uint32_t *value)
-{
-    int ret;
-
-    if (value == NULL) {
-        ret = -EINVAL;
-    } else {
-        ret = ckc_target_mux_get_value(node_id, value);
-    }
-
-    return ret;
-}
-
-/**
  * ckc_div_set_value() - Write the divider field of a node
  * @node_id: Clock node with a divider
  * @value: Divider field; the source is divided by @value + 1
@@ -518,26 +398,6 @@ int ckc_div_set_value(enum ckc_node_id node_id, uint32_t value)
 }
 
 /**
- * ckc_div_get_value() - Read the divider field of a node
- * @node_id: Clock node with a divider
- * @value: Divider field; the source is divided by @value + 1
- *
- * Return: 0 or a negative error code.
- */
-int ckc_div_get_value(enum ckc_node_id node_id, uint32_t *value)
-{
-    int ret;
-
-    if (value == NULL) {
-        ret = -EINVAL;
-    } else {
-        ret = ckc_target_div_get_value(node_id, value);
-    }
-
-    return ret;
-}
-
-/**
  * ckc_gate_set_enable() - Open or close a clock gate
  * @node_id: Gate node
  * @enable: true to let the clock through
@@ -558,26 +418,6 @@ int ckc_gate_set_enable(enum ckc_node_id node_id, bool enable)
     }
 
     ckc_trace_clock_result("ckc_gate_set_enable", node_id, ret);
-
-    return ret;
-}
-
-/**
- * ckc_gate_get_enable() - Tell whether a clock gate is open
- * @node_id: Gate node
- * @enable: true while the clock passes
- *
- * Return: 0 or a negative error code.
- */
-int ckc_gate_get_enable(enum ckc_node_id node_id, bool *enable)
-{
-    int ret;
-
-    if (enable == NULL) {
-        ret = -EINVAL;
-    } else {
-        ret = ckc_target_gate_get_enable(node_id, enable);
-    }
 
     return ret;
 }

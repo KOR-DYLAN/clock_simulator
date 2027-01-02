@@ -35,7 +35,7 @@ static int ckc_dump_collect_chain(enum ckc_node_id node_id, enum ckc_node_id *ch
         if (!clk->num_parents) {
             return 0;
         }
-        if (ckc_target_get_parent(node_id, &node_id)) {
+        if (ckc_get_parent(node_id, &node_id)) {
             return -ENODEV;
         }
     }

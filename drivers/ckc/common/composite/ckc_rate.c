@@ -15,8 +15,6 @@ int ckc_target_determine_rate(enum ckc_node_id node_id, struct ckc_rate_request 
                               uint32_t flags)
 {
     const struct ckc_clock *clk = ckc_clock_get(node_id);
-    struct ckc_ctrl_choice choice;
-    struct ckc_ctrl ctrl;
     int ret;
 
     if (clk == NULL) {
@@ -30,12 +28,7 @@ int ckc_target_determine_rate(enum ckc_node_id node_id, struct ckc_rate_request 
             request->best_parent_rate = ckc_clock_get_source_rate(clk, 0);
         }
     } else {
-        ret = ckc_ctrl_find_rate(clk, request->rate, flags, &ctrl, &choice);
-        if (ret == 0) {
-            request->rate = choice.rate;
-            request->best_parent_id = ckc_clock_get_parent(clk, choice.sel);
-            request->best_parent_rate = choice.src_rate;
-        }
+        ret = ckc_ctrl_determine_rate(clk, request, flags);
     }
 
     return ret;
@@ -44,8 +37,6 @@ int ckc_target_determine_rate(enum ckc_node_id node_id, struct ckc_rate_request 
 int ckc_target_set_rate(enum ckc_node_id node_id, int64_t rate, uint32_t flags)
 {
     const struct ckc_clock *clk = ckc_clock_get(node_id);
-    struct ckc_ctrl_choice choice;
-    struct ckc_ctrl ctrl;
     int ret;
 
     if (clk == NULL) {
@@ -55,10 +46,7 @@ int ckc_target_set_rate(enum ckc_node_id node_id, int64_t rate, uint32_t flags)
     } else if (ckc_clock_is_osc(clk)) {
         ret = ckc_osc_set_rate(clk, rate);
     } else {
-        ret = ckc_ctrl_find_rate(clk, rate, flags, &ctrl, &choice);
-        if (ret == 0) {
-            ret = ckc_ctrl_change(clk, &ctrl, &choice);
-        }
+        ret = ckc_ctrl_set_rate(clk, rate, flags);
     }
 
     return ret;

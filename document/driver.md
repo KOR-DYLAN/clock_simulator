@@ -140,8 +140,8 @@ Driver는 세 부분이다.
 | `common/` 아래 | 내용 |
 | --- | --- |
 | `include/` | Q-channel과 Clock Monitor의 번호 목록. 없는 Chipset이 쓰는 빈 목록이며, 있는 Chipset은 `<chip>/include/`에 같은 이름의 파일을 둔다. CMake를 쓰지 않으면 Include Path에서 `<chip>/include/`보다 뒤에 둔다 |
-| `core/` | 공개 API의 Argument 검사, Lock, Delay, Reset과 Clock Mask |
-| `composite/` | Source 선택, Divider, Gate를 한 Node로 다루는 코드: Tree 탐색, Source와 Divider 선택, 주파수 한계 검사. Chipset이나 Module이 구현할 함수의 선언(`ckc_ctrl.h`, `ckc_osc.h`, `ckc_pll.h`) |
+| `core/` | 값을 바꾸는 공개 API(Trace와 쓰기 보호), PLL API, Lock, Delay, Reset과 Clock Mask |
+| `composite/` | 값을 읽는 공개 API. Source 선택, Divider, Gate를 한 Node로 다루는 코드: Tree 탐색, Source와 Divider 선택, 주파수 한계 검사. Chipset이나 Module이 구현할 함수의 선언(`ckc_ctrl.h`, `ckc_osc.h`, `ckc_pll.h`) |
 | `node/` | Node Table 조회: Node, Parent, Register 주소 |
 | `mmio/` | Register 접근, Field 변경, 완료 대기, 쓰기 보호 열기(`ckc_access_open()`. 기본 구현은 아무것도 하지 않는다) |
 | `trace/` | `ckc_set_trace_hook()`의 출력 |
@@ -161,7 +161,7 @@ Reset Bit와 Clock Mask Bit)만 둔다. Reset Register를 읽은 값이 쓴 값�
 
 공통 제어 코드 `common/composite/ckc_target.c`는 Chipset이 구현한 `ckc_ctrl.h`, `ckc_osc.h`, `ckc_pll.h`의 함수로
 Register를 다룬다. Chipset Directory에 공통 파일과 이름이 같은 파일이 있으면 어느 Directory에 있든 그 파일이 공통 파일을 대신한다.
-이 구조에 맞지 않는 Chipset은 `<chip>/composite/ckc_target.c`를 직접 두고 `ckc_target.h`를 구현하면 된다. CMake를
+이 구조에 맞지 않는 Chipset은 `<chip>/composite/ckc_target.c`를 직접 두고 `ckc_target.h`와 값을 읽는 공개 API를 구현하면 된다. CMake를
 쓰지 않는 Board Build에서도 이때는 공통 파일을 빼야 한다. `host/`에도 같은 규칙을 적용한다.
 
 Module을 쓰는 Chipset은 `drivers/ckc/<chip>/models`에 `model/` 아래의 Directory 이름을 한 줄에 하나씩 적는다.

@@ -92,13 +92,11 @@ int64_t ckc_pll_clk_get_rate(const struct ckc_clock *clk)
     return rate;
 }
 
-int ckc_pll_clk_get_rate_range(const struct ckc_clock *clk, int64_t *min_rate, int64_t *max_rate)
+void ckc_pll_clk_get_rate_range(const struct ckc_clock *clk, int64_t *min_rate, int64_t *max_rate)
 {
     /* rounded up, or the VCO would be too slow */
     *min_rate = (CKC_PLL_VCO_MIN + CKC_PLL_OUTDIV_MAX - 1) / CKC_PLL_OUTDIV_MAX;
     *max_rate = ckc_pll_get_limit(clk);
-
-    return 0;
 }
 
 /* Search */

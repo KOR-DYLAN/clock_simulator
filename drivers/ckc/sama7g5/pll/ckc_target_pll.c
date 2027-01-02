@@ -165,12 +165,10 @@ int64_t ckc_pll_clk_get_rate(const struct ckc_clock *clk)
     return ckc_pll_read_rate(clk, false);
 }
 
-int ckc_pll_clk_get_rate_range(const struct ckc_clock *clk, int64_t *min_rate, int64_t *max_rate)
+void ckc_pll_clk_get_rate_range(const struct ckc_clock *clk, int64_t *min_rate, int64_t *max_rate)
 {
     *min_rate = CKC_PLL_CORE_MIN / CKC_PLL_DIV_MAX;
     *max_rate = ckc_pll_max_rate[clk->bit];
-
-    return 0;
 }
 
 static int ckc_pll_check_ref(int64_t ref_rate)

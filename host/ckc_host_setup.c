@@ -19,14 +19,14 @@ bool ckc_setup_is_on(enum ckc_node_id node_id)
 {
     bool enable;
 
-    return !ckc_target_get_enable(node_id, &enable) && enable;
+    return !ckc_get_enable(node_id, &enable) && enable;
 }
 
 bool ckc_setup_uses(enum ckc_node_id node_id, enum ckc_node_id parent_id)
 {
     enum ckc_node_id cur_id;
 
-    return !ckc_target_get_parent(node_id, &cur_id) && cur_id == parent_id;
+    return !ckc_get_parent(node_id, &cur_id) && cur_id == parent_id;
 }
 
 enum ckc_node_id ckc_setup_find_pll(enum ckc_node_id node_id)
@@ -37,7 +37,7 @@ enum ckc_node_id ckc_setup_find_pll(enum ckc_node_id node_id)
         if (ckc_setup_is_pll(node_id)) {
             return node_id;
         }
-        if (ckc_target_get_parent(node_id, &node_id)) {
+        if (ckc_get_parent(node_id, &node_id)) {
             break;
         }
     }

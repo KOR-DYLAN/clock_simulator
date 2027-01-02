@@ -17,6 +17,12 @@ static inline uint32_t ckc_field_get(uint32_t mask, uint32_t reg)
     return (mask != 0U) ? ((reg & mask) / (mask & (~mask + 1U))) : 0U;
 }
 
+/* Largest value of a field */
+static inline uint32_t ckc_field_max(uint32_t mask)
+{
+    return ckc_field_get(mask, mask);
+}
+
 static inline uint32_t ckc_field_prep(uint32_t mask, uint32_t val)
 {
     return (val * (mask & (~mask + 1U))) & mask;

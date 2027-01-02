@@ -42,10 +42,10 @@ void ckc_target_summary_add_node(struct ckc_summary_line *line, enum ckc_node_id
     if (clk->type == CKC_CLK_TYPE_GATE) {
         ckc_summary_add_dec(line, ", pid: ", clk->bit, 3);
     }
-    if (!ckc_target_mux_get_value(node_id, &value)) {
+    if (!ckc_mux_get_value(node_id, &value)) {
         ckc_summary_add_dec(line, ", selector: ", value, 0);
     }
-    if (!ckc_target_div_get_value(node_id, &value)) {
+    if (!ckc_div_get_value(node_id, &value)) {
         ckc_summary_add_dec(line, ", divider : ", (int64_t)value + 1, 0);
     }
 
@@ -57,7 +57,7 @@ void ckc_target_summary_add_node(struct ckc_summary_line *line, enum ckc_node_id
     case CKC_CLK_TYPE_PCK:
     case CKC_CLK_TYPE_GCLK:
     case CKC_CLK_TYPE_GATE:
-        if (!ckc_target_get_enable(node_id, &enable)) {
+        if (!ckc_get_enable(node_id, &enable)) {
             ckc_summary_add_status(line, enable);
         }
         break;

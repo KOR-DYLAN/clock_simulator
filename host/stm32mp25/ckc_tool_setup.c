@@ -29,7 +29,7 @@ static enum ckc_node_id ckc_setup_find_ctrl(enum ckc_node_id node_id)
         if (clk->type == CKC_CLK_TYPE_GATE || clk->type == CKC_CLK_TYPE_LINK) {
             node_id = ckc_clock_get_parent(clk, 0);
         } else if (clk->type == CKC_CLK_TYPE_MUX && clk->sfr_type != CKC_MUX_CPU1 &&
-                   !ckc_target_get_parent(node_id, &parent_id) &&
+                   !ckc_get_parent(node_id, &parent_id) &&
                    ckc_setup_is_channel(parent_id)) {
             node_id = parent_id;
         } else {
@@ -46,7 +46,7 @@ static int ckc_setup_start_ref(enum ckc_node_id pll_id)
     enum ckc_node_id osc_id;
     int ret;
 
-    ret = ckc_target_get_parent(ckc_clock_get_parent(ckc_clock_get(pll_id), 0), &osc_id);
+    ret = ckc_get_parent(ckc_clock_get_parent(ckc_clock_get(pll_id), 0), &osc_id);
 
     return ret ? ret : ckc_target_set_enable(osc_id, true);
 }

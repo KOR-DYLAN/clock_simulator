@@ -54,7 +54,7 @@ directives:
   "4.11": {category: required, about: arguments of library functions are valid, check: headers}
   "4.12": {category: required, about: no dynamic memory, check: headers}
   "4.13": {category: advisory, about: paired functions are called in the right order, check: review, note: "lock and unlock are in one function each"}
-  "4.14": {category: required, about: values from outside are checked, check: review, note: "ckc_core.c checks the arguments, ckc_target.c and the PLL files the ranges"}
+  "4.14": {category: required, about: values from outside are checked, check: review, note: "ckc_core.c and ckc_target.c check the arguments, ckc_target.c and the PLL files the ranges"}
   "4.15": {category: required, about: floating point does not make infinities or NaN unnoticed, check: script, note: no floating point}
   "5.1":  {category: required, about: threads do not race for data, check: review, note: "ckc_set_lock_ops()"}
   "5.2":  {category: required, about: threads cannot lock each other out, check: review, note: "one lock, never nested"}

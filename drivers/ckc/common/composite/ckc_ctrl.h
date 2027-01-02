@@ -65,7 +65,12 @@ uint32_t ckc_ctrl_find_mux_div(const struct ckc_clock *clk, const struct ckc_ctr
 int ckc_ctrl_change(const struct ckc_clock *clk, const struct ckc_ctrl *old,
                     const struct ckc_ctrl_choice *choice);
 
-/* The same for another choice: gets its rate and checks it against the limit of the clock */
+/* Find a rate with the functions above, and set it */
+int ckc_ctrl_determine_rate(const struct ckc_clock *clk, struct ckc_rate_request *request,
+                            uint32_t flags);
+int ckc_ctrl_set_rate(const struct ckc_clock *clk, int64_t rate, uint32_t flags);
+
+/* Write another choice: gets its rate and checks it against the limit of the clock */
 int ckc_ctrl_change_checked(const struct ckc_clock *clk, const struct ckc_ctrl *old,
                             struct ckc_ctrl_choice *choice);
 

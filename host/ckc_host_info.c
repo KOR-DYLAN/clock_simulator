@@ -60,7 +60,7 @@ enum ckc_node_id ckc_host_get_parent(enum ckc_node_id node_id)
     const struct ckc_clock *clk = ckc_clock_get(node_id);
     uint32_t sel = 0;
 
-    if (!clk || (clk->num_parents != 1 && ckc_target_mux_get_value(node_id, &sel))) {
+    if (!clk || (clk->num_parents != 1 && ckc_mux_get_value(node_id, &sel))) {
         return CKC_INVALID_NODE_ID;
     }
 

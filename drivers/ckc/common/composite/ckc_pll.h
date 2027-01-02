@@ -12,7 +12,7 @@ int ckc_pll_clk_set_rate(const struct ckc_clock *clk, int64_t rate);
 
 /* Output rate in Hz with the bypass and enable state taken into account */
 int64_t ckc_pll_clk_get_rate(const struct ckc_clock *clk);
-int ckc_pll_clk_get_rate_range(const struct ckc_clock *clk, int64_t *min_rate, int64_t *max_rate);
+void ckc_pll_clk_get_rate_range(const struct ckc_clock *clk, int64_t *min_rate, int64_t *max_rate);
 
 int ckc_pll_clk_set_config(const struct ckc_clock *clk, const union ckc_pll_config *config);
 void ckc_pll_clk_get_config(const struct ckc_clock *clk, union ckc_pll_config *config);

@@ -51,6 +51,11 @@ enum ckc_node_id ckc_clock_get_parent(const struct ckc_clock *clk, uint32_t sel)
     return parent_id;
 }
 
+const struct ckc_clock *ckc_clock_get_source(const struct ckc_clock *clk, uint32_t sel)
+{
+    return ckc_clock_get(ckc_clock_get_parent(clk, sel));
+}
+
 /**
  * ckc_clock_find_parent() - Find the lowest source select value of a parent
  * @clk: Clock node

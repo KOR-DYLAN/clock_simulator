@@ -36,7 +36,7 @@ int ckc_reg_set_field(uintptr_t addr, uint32_t mask, uint32_t val, uint32_t busy
 {
     int ret = -ERANGE;
 
-    if (val <= ckc_field_get(mask, mask)) {
+    if (val <= ckc_field_max(mask)) {
         ret = ckc_reg_update(addr, mask, ckc_field_prep(mask, val), busy);
     }
 

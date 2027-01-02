@@ -85,7 +85,7 @@ static void ckc_summary_print_node(const struct ckc_summary *summary, enum ckc_n
     }
     line.len = CKC_SUMMARY_NAME_WIDTH;
 
-    if (ckc_target_get_rate(node_id, &rate)) {
+    if (ckc_get_rate(node_id, &rate)) {
         rate = 0;
     }
     ckc_tool_format_number(num, rate, true);
