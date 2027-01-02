@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
-/* STM32MP23/25 bus views of the clock registers. */
+/* STM32MP23/25 bus views of the registers. */
 
 #ifndef CKC_MMIO_PATH_H
 #define CKC_MMIO_PATH_H

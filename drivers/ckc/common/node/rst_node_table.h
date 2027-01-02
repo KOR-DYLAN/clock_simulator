@@ -5,7 +5,7 @@
 #define RST_NODE_TABLE_H
 
 #include "rst.h"
-#include "rst_sfr_block.h"
+#include "ckc_sfr_block.h"
 
 /* Level that asserts a reset */
 #define RST_SFR_RESET_TYPE0 0U /* 0: assert, 1: deassert */
@@ -15,7 +15,7 @@
  * struct rst_node - One reset
  * @name: Node name
  * @offset: Reset register in the block
- * @block_id: enum rst_sfr_block_id
+ * @block_id: enum ckc_sfr_block_id
  * @bit: Bit position in the register
  * @active_high: The reset is asserted while the bit is 1
  * @slow: The bit shows the reset until the block has left it

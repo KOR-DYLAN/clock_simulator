@@ -17,8 +17,11 @@ if (ret) {
 함수는 성공하면 0, 실패하면 음수 errno를 반환한다. 코드별 의미는 `ckc.h`와 `rst.h`의 첫 Comment에
 있다.
 
-**Lock:** 여러 Task, Interrupt 또는 Core에서 Driver를 호출하면 `ckc_set_lock_ops()`와
-`rst_set_lock_ops()`로 Lock 함수를 등록한다.
+Clock 함수는 `ckc.h`, Reset 함수는 `rst.h`에 있다. Node와 API만 나뉘어 있고 Driver는 하나이므로, Register Block
+목록, Bus View, Lock을 함께 쓴다.
+
+**Lock:** 여러 Task, Interrupt 또는 Core에서 Driver를 호출하면 `ckc_set_lock_ops()`로 Lock 함수를 등록한다.
+Reset에도 같은 Lock이 쓰인다.
 
 ```c
 static const struct ckc_lock_ops lock_ops = {
@@ -31,7 +34,6 @@ ckc_set_lock_ops(&lock_ops);
 
 Lock은 Register의 read-modify-write 한 번(또는 외부 입력 주파수의 64-bit 접근 한 번)만 감싸며, 중첩되거나
 Delay, PLL Lock 대기를 포함하지 않는다. 여러 Core에서 호출하면 Interrupt를 막는 Spinlock이 필요하다.
-STM32MP25처럼 Clock과 Reset Bit가 같은 Register에 있는 Chipset에서는 두 Driver에 같은 Lock을 등록해야 한다.
 여러 단계로 된 동작(예: 같은 PLL의 주파수 변경)을 동시에 부르는 것까지 막지는 않으므로, 같은 Node는 한
 곳에서만 제어해야 한다.
 
@@ -63,8 +65,9 @@ Driver는 공통 코드(`common/`)와 Chipset별 코드(`<chip>/`)로 나누고,
 | `ctrl/` | 공개 API, Argument 검사, Lock, Tree 탐색, Source와 Divider 선택, 주파수 한계 검사 | Source 선택, Divider, gate, Oscillator의 Register 제어 |
 | `mmio/` | Register 접근, Field 변경, 완료 대기 | Register Offset, Block 주소 |
 
-`drivers/rst/`도 같은 구조이며 `pll/`이 없다. 제어 코드는 공통이라 `ctrl/`은 보통 `common/`에만 있고, Reset Register를
-읽은 값이 쓴 값과 다른 Chipset만 `rst_node_reg.c`를 따로 둔다.
+Clock API의 파일은 `ckc_`, Reset API의 파일은 `rst_`로 시작한다. Reset의 제어 코드는 모두 `common/ctrl/`에 있고,
+Chipset은 `include/rst_node.h`(목록)와 `node/rst_target_node.c`(표)만 둔다. Reset Register를 읽은 값이 쓴 값과 다른
+Chipset만 `ctrl/rst_node_reg.c`를 따로 둔다.
 
 공통 제어 코드 `common/ctrl/ckc_target.c`는 Chipset이 구현한 `ckc_ctrl.h`, `ckc_osc.h`, `ckc_pll.h`의 함수로
 Register를 다룬다. Chipset Directory에 공통 파일과 이름이 같은 파일이 있으면 그 파일이 공통 파일을 대신한다.

@@ -48,11 +48,10 @@ def chips():
 
 
 def driver_dirs(chip):
-    """Directories of both drivers for a chip: those of the chip, of its family, then common/"""
+    """Directories of the driver for a chip: those of the chip, of its family, then common/"""
     family = ROOT / "drivers/ckc" / chip / "family"
     names = [chip, *(family.read_text().split() if family.is_file() else []), "common"]
-    parts = [ROOT / "drivers" / d / p / t
-             for d in ("ckc", "rst") for p in names for t in TOPICS]
+    parts = [ROOT / "drivers/ckc" / p / t for p in names for t in TOPICS]
     return [p for p in parts if p.is_dir()]
 
 

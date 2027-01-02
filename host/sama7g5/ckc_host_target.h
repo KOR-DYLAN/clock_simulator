@@ -10,7 +10,8 @@
 /* Register blocks: E(block, size (last offset + 4), alias, title, register map name) */
 #define CKC_HOST_SFR_BLOCK_LIST(E) \
     E(PMC__SFR,  0x00F4U, "pmc",  "Power Management Controller", "PMC") \
-    E(SCKC__SFR, 0x0004U, "sckc", "Slow Clock Controller",       "SCKC")
+    E(SCKC__SFR, 0x0004U, "sckc", "Slow Clock Controller",       "SCKC") \
+    E(RSTC__SFR, 0x00E8U, "rstc", "Reset Controller",            "RSTC")
 
 /* Bus views: E(path, name, alternative name) */
 #define CKC_HOST_MMIO_PATH_LIST(E) \

@@ -33,7 +33,7 @@ void ckc_set_delay_us_hook(void (*hook)(uint32_t us))
  * ckc_set_lock_ops() - Register the lock around register changes
  * @ops: Lock functions, which must stay valid, or NULL for no lock
  *
- * Needed when several tasks, interrupts or cores call the driver. Do not change it while the driver
+ * It is the lock of the resets in rst.h as well. Needed when several tasks, interrupts or cores call the driver. Do not change it while the driver
  * is in use. Calls that change the same node or PLL must still not overlap.
  */
 void ckc_set_lock_ops(const struct ckc_lock_ops *ops)

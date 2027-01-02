@@ -38,9 +38,9 @@ add_test(NAME ckc_poll COMMAND test_ckc_poll)
 # The samples of the chip are checked against the registers, so the test needs the driver headers.
 add_executable(test_rst test_rst.c)
 target_include_directories(test_rst PRIVATE
-    . ${_target_dirs} $<TARGET_PROPERTY:rst,INCLUDE_DIRECTORIES>
+    . ${_target_dirs} $<TARGET_PROPERTY:ckc,INCLUDE_DIRECTORIES>
 )
-target_link_libraries(test_rst PRIVATE rst)
+target_link_libraries(test_rst PRIVATE ckc)
 add_test(NAME rst COMMAND test_rst)
 
 # The tool API, for a chip that has a test of its clock setup.

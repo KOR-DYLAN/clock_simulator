@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
 /*
- * Reset controller (RST) driver API.
+ * Reset API of the driver.
+ *
+ * The clock functions are in ckc.h. Both share the registers and the lock of ckc_set_lock_ops().
  *
  * Functions returning int give 0 on success or one of these codes:
  *
@@ -19,17 +21,6 @@
 #include <stdint.h>
 
 #include "rst_node.h"
-
-/*
- * Lock around each register read-modify-write. It is held for a few instructions only and never
- * nested. Calls from several cores need a spinlock with interrupts off.
- */
-struct rst_lock_ops {
-    void (*lock)(void);
-    void (*unlock)(void);
-};
-
-void rst_set_lock_ops(const struct rst_lock_ops *ops);
 
 int rst_set_state(enum rst_node_id node_id, bool assert_reset);
 int rst_get_state(enum rst_node_id node_id, bool *asserted);

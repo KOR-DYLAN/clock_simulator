@@ -4,11 +4,11 @@
 #include "rst_node_table.h"
 
 #define RST_DECLARE_RCC(_id, _name, _offset, _bit) \
-    RST_DECLARE_NODE(_id, _name, RST_RCC__SFR, _offset, _bit, RST_SFR_RESET_TYPE1)
+    RST_DECLARE_NODE(_id, _name, RCC__SFR, _offset, _bit, RST_SFR_RESET_TYPE1)
 
 /* The peripheral leaves the reset some time after the release. */
 #define RST_DECLARE_RCC_SLOW(_id, _name, _offset, _bit) \
-    RST_DECLARE_SLOW_NODE(_id, _name, RST_RCC__SFR, _offset, _bit, RST_SFR_RESET_TYPE1)
+    RST_DECLARE_SLOW_NODE(_id, _name, RCC__SFR, _offset, _bit, RST_SFR_RESET_TYPE1)
 
 const struct rst_node rst_node_table[NUM_RST_NODE] = {
     RST_DECLARE_RCC(RST_DDRCP,       "ddrcp",       0x4D4U, 0),

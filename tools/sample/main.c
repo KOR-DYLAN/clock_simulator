@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-/* Smallest program on top of the clock and reset drivers. */
+/* Smallest program on top of the driver. */
 
 #include <inttypes.h>
 #include <stdio.h>

@@ -43,7 +43,7 @@ directives:
   "3.1":  {category: required, about: code can be traced to a requirement, check: review, note: "spec/<chip>/*.yaml holds the facts of the data sheets with their pages"}
   "4.1":  {category: required, about: run-time failures are kept small, check: {cppcheck: [zerodiv, zerodivcond, integerOverflow, shiftTooManyBits, nullPointer], review: true}}
   "4.2":  {category: advisory, about: assembler is documented, check: review}
-  "4.3":  {category: required, about: assembler is kept in functions of its own, check: review, note: "ckc_mmio.h and rst_mmio.h"}
+  "4.3":  {category: required, about: assembler is kept in functions of its own, check: review, note: "ckc_mmio.h"}
   "4.4":  {category: advisory, about: no code is commented out, check: review}
   "4.5":  {category: advisory, about: names of one name space do not look alike, check: review}
   "4.6":  {category: advisory, about: numeric types tell their size and sign, check: script, status: disapplied for int, see: status_int}
@@ -56,7 +56,7 @@ directives:
   "4.13": {category: advisory, about: paired functions are called in the right order, check: review, note: "lock and unlock are in one function each"}
   "4.14": {category: required, about: values from outside are checked, check: review, note: "ckc_core.c checks the arguments, ckc_target.c and the PLL files the ranges"}
   "4.15": {category: required, about: floating point does not make infinities or NaN unnoticed, check: script, note: no floating point}
-  "5.1":  {category: required, about: threads do not race for data, check: review, note: "ckc_set_lock_ops() and rst_set_lock_ops()"}
+  "5.1":  {category: required, about: threads do not race for data, check: review, note: "ckc_set_lock_ops()"}
   "5.2":  {category: required, about: threads cannot lock each other out, check: review, note: "one lock, never nested"}
   "5.3":  {category: required, about: no threads are made at run time, check: headers}
 
@@ -343,7 +343,7 @@ deviations:
   stored_enums:
     rules: ["10.5"]
     files: ["drivers/*/common/*/*"]
-    code: '\(enum (ckc_clk_type|ckc_sfr_block_id|rst_sfr_block_id)\)'
+    code: '\(enum (ckc_clk_type|ckc_sfr_block_id)\)'
     reason: >
       The tables of constants keep an enumeration in one byte, which saves 6 bytes per node. The value
       went into the table from the same enumeration. Each of the three is read back in one place.

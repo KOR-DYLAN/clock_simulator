@@ -1,18 +1,20 @@
 // SPDX-License-Identifier: BSD-3-Clause
-/* Reset driver regression tests, common to every chip. */
+/* Reset regression tests, common to every chip. */
 
 #include <stdbool.h>
 #include <string.h>
 
 #include "rst.h"
-#include "rst_mmio.h"
+#include "ckc.h"
+#include "ckc_mmio.h"
+#include "rst_node_table.h"
 #include "test.h"
 
 /* What a node must do to its register */
 struct rst_sample {
     enum rst_node_id id;
     const char *name;
-    enum rst_sfr_block_id block_id;
+    enum ckc_sfr_block_id block_id;
     uint32_t offset;
     uint32_t bit;
     uint32_t assert_level;
@@ -28,7 +30,7 @@ struct rst_sample {
 #define NUM_SAMPLES (sizeof(rst_samples) / sizeof(rst_samples[0]))
 
 /* Register the lock hooks look at, and what they saw */
-static volatile uint32_t *watch_reg;
+static uintptr_t watch_reg;
 static uint32_t watch_locked_val;
 static uint32_t watch_unlocked_val;
 static int num_locks;
@@ -38,7 +40,7 @@ static void watch_lock(void)
 {
     num_locks++;
     if (watch_reg) {
-        watch_locked_val = *watch_reg;
+        watch_locked_val = ckc_mmio_read32(watch_reg);
     }
 }
 
@@ -46,18 +48,18 @@ static void watch_unlock(void)
 {
     num_unlocks++;
     if (watch_reg) {
-        watch_unlocked_val = *watch_reg;
+        watch_unlocked_val = ckc_mmio_read32(watch_reg);
     }
 }
 
-static const struct rst_lock_ops watch_ops = {
+static const struct ckc_lock_ops watch_ops = {
     .lock = watch_lock,
     .unlock = watch_unlock,
 };
 
-static volatile uint32_t *get_reg(const struct rst_sample *sample)
+static uintptr_t get_reg(const struct rst_sample *sample)
 {
-    return (volatile uint32_t *)(rst_mmio_get_base(sample->block_id) + sample->offset);
+    return ckc_mmio_get_base(sample->block_id) + sample->offset;
 }
 
 static bool get_state(enum rst_node_id node_id)
@@ -72,28 +74,28 @@ static bool get_state(enum rst_node_id node_id)
 /* One change from a register full of zeros or ones: only the bit of the node may move. */
 static void check_change(const struct rst_sample *sample, uint32_t start, bool assert_reset)
 {
-    volatile uint32_t *reg = get_reg(sample);
+    uintptr_t reg = get_reg(sample);
     uint32_t mask = 1U << sample->bit;
     bool level = assert_reset == (sample->assert_level == 1);
     uint32_t expected = level ? start | mask : start & ~mask;
 
-    *reg = start;
+    ckc_mmio_write32(reg, start, 0);
     watch_reg = reg;
     num_locks = 0;
     num_unlocks = 0;
 
     CHECK_EQ(rst_set_state(sample->id, assert_reset), 0);
-    CHECK_EQ(*reg, expected);
+    CHECK_EQ(ckc_mmio_read32(reg), expected);
 
     /* the register changes inside the lock, which is taken once */
     CHECK_EQ(num_locks, 1);
     CHECK_EQ(num_unlocks, 1);
     CHECK_EQ(watch_locked_val, start);
     CHECK_EQ(watch_unlocked_val, expected);
-    watch_reg = NULL;
+    watch_reg = 0;
 
     CHECK_EQ(get_state(sample->id), assert_reset);
-    CHECK_EQ(*reg, expected);
+    CHECK_EQ(ckc_mmio_read32(reg), expected);
 }
 
 #ifdef RST_KEPT_BLOCK
@@ -101,16 +103,16 @@ static void check_change(const struct rst_sample *sample, uint32_t start, bool a
 static void check_kept(const struct rst_sample *sample)
 {
     uint32_t mask = 1U << sample->bit;
-    volatile uint32_t *reg = get_reg(sample);
+    uintptr_t reg = get_reg(sample);
 
-    *reg = 0;
+    ckc_mmio_write32(reg, 0, 0);
     CHECK_EQ(rst_set_state(sample->id, true), 0);
-    CHECK_EQ(*reg, RST_KEPT_VALUE & ~mask);
-    *reg = mask;
+    CHECK_EQ(ckc_mmio_read32(reg), RST_KEPT_VALUE & ~mask);
+    ckc_mmio_write32(reg, mask, 0);
     CHECK_EQ(get_state(sample->id), true);
     CHECK_EQ(rst_set_state(sample->id, false), 0);
-    CHECK_EQ(*reg, RST_KEPT_VALUE);
-    *reg = 0;
+    CHECK_EQ(ckc_mmio_read32(reg), RST_KEPT_VALUE);
+    ckc_mmio_write32(reg, 0, 0);
     CHECK_EQ(get_state(sample->id), false);
 }
 #endif
@@ -131,7 +133,7 @@ static void check_sample(const struct rst_sample *sample)
 
 static void test_samples(void)
 {
-    uint32_t blocks = 0;
+    bool has_sample[CKC_NUM_SFR_BLOCKS] = { false };
     uint32_t i;
 
     for (i = 0; i < NUM_SAMPLES; i++) {
@@ -139,11 +141,13 @@ static void test_samples(void)
 #ifdef CONFIG_NODE_NAMES
         CHECK_EQ(strcmp(rst_get_name(rst_samples[i].id), rst_samples[i].name), 0);
 #endif
-        blocks |= 1U << rst_samples[i].block_id;
+        has_sample[rst_samples[i].block_id] = true;
     }
 
     /* a new register block needs a sample too */
-    CHECK_EQ(blocks, (1ULL << RST_NUM_SFR_BLOCKS) - 1);
+    for (i = 0; i < NUM_RST_NODE; i++) {
+        CHECK_EQ(has_sample[rst_node_table[i].block_id], true);
+    }
 }
 
 /* Every node goes to both states, and no other node follows it. */
@@ -213,10 +217,12 @@ static const struct rst_sample *stuck_sample;
 /* The block goes back into its reset once the lock is free: it does not get ready. */
 static void stuck_unlock(void)
 {
-    *get_reg(stuck_sample) |= 1U << stuck_sample->bit;
+    uintptr_t reg = get_reg(stuck_sample);
+
+    ckc_mmio_write32(reg, ckc_mmio_read32(reg) | 1U << stuck_sample->bit, 0);
 }
 
-static const struct rst_lock_ops stuck_ops = {
+static const struct ckc_lock_ops stuck_ops = {
     .lock = watch_lock,
     .unlock = stuck_unlock,
 };
@@ -224,7 +230,7 @@ static const struct rst_lock_ops stuck_ops = {
 /* The wait for a release ends, and only nodes that need one wait. */
 static void test_slow_release(void)
 {
-    rst_set_lock_ops(&stuck_ops);
+    ckc_set_lock_ops(&stuck_ops);
 
     stuck_sample = &rst_samples[RST_SLOW_SAMPLE];
     CHECK_EQ(rst_set_state(stuck_sample->id, false), -EBUSY);
@@ -233,13 +239,13 @@ static void test_slow_release(void)
     stuck_sample = &rst_samples[0];
     CHECK_EQ(rst_set_state(stuck_sample->id, false), 0);
 
-    rst_set_lock_ops(&watch_ops);
+    ckc_set_lock_ops(&watch_ops);
 }
 #endif
 
 int main(void)
 {
-    rst_set_lock_ops(&watch_ops);
+    ckc_set_lock_ops(&watch_ops);
 
     test_samples();
     test_nodes_independent();
@@ -249,7 +255,7 @@ int main(void)
 #endif
 
     /* the lock is optional */
-    rst_set_lock_ops(NULL);
+    ckc_set_lock_ops(NULL);
     CHECK_EQ(rst_set_state(rst_samples[0].id, true), 0);
     CHECK_EQ(get_state(rst_samples[0].id), true);
 

@@ -8,12 +8,10 @@ foreach(_part ${CLOCK_TARGET_DIR} ${CLOCK_FAMILY_DIR})
     list(APPEND _target_dirs ${CMAKE_CURRENT_SOURCE_DIR}/${_part})
 endforeach()
 
-# The simulated registers take the place of <driver>_mmio.c inside the driver library.
+# The simulated registers take the place of ckc_mmio.c inside the driver library.
 if(CLOCK_SIMULATION)
-    foreach(_driver ckc rst)
-        target_sources(${_driver} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/${_driver}_sim_mmio.c)
-        target_include_directories(${_driver} PRIVATE . include ${_target_dirs})
-    endforeach()
+    target_sources(ckc PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/ckc_sim_mmio.c)
+    target_include_directories(ckc PRIVATE . include ${_target_dirs})
 
     # A register model, for a chip whose registers do more than keep a value.
     clock_glob_sources(_model ${_target_dirs})
@@ -26,7 +24,7 @@ if(NOT CLOCK_TOOLS)
 endif()
 
 clock_glob_sources(_sources ${_target_dirs} ${CMAKE_CURRENT_SOURCE_DIR})
-list(FILTER _sources EXCLUDE REGEX "/(ckc|rst)_sim_[a-z]+\\.c$")
+list(FILTER _sources EXCLUDE REGEX "/ckc_sim_[a-z]+\\.c$")
 
 # The tool API is a part of the driver as far as its headers go: it reads the clock tree directly.
 add_library(ckc_tool STATIC ${_sources})

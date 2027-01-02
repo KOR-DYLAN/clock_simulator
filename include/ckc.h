@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
 /*
- * Clock controller (CKC) driver API.
+ * Clock API of the driver. The resets are in rst.h.
  *
  * Functions returning int give 0 on success or one of these codes:
  *
@@ -59,7 +59,7 @@ struct ckc_rate_request {
 };
 
 /*
- * Lock around each register read-modify-write. It is held for a few instructions only, never nested
+ * Lock around each register read-modify-write, of clocks and resets alike. It is held for a few instructions only, never nested
  * and never during a delay or a wait. Calls from several cores need a spinlock with interrupts off.
  */
 struct ckc_lock_ops {

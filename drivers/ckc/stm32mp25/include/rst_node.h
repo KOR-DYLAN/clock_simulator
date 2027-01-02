@@ -8,9 +8,8 @@
  * Resets of the peripherals. The first four, of the DDR controller, are asserted after a reset of
  * the chip, the others are not. The resets of the CPUs and of the system are commands, not nodes.
  *
- * Switch the clock of the peripheral on before asserting its reset. The reset shares its register
- * with that clock: give the same lock to rst_set_lock_ops() and ckc_set_lock_ops(). The RCC takes a
- * write only from a CPU that owns the register (RIF).
+ * Switch the clock of the peripheral on before asserting its reset. The RCC takes a write only from
+ * a CPU that owns the register (RIF).
  */
 enum rst_node_id {
     RST_INVALID_NODE_ID = -1,

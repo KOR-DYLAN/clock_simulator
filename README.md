@@ -1,6 +1,6 @@
 # clock-simulator
 
-Chip의 Clock Driver(`ckc`)와 Reset Driver(`rst`), 그리고 같은 Driver를 PC에서 RAM Register로 실행하는 Simulation Library(`clk_sim`)와 Tool이다. Library는 [clockcfg](https://github.com/KOR-DYLAN/clockcfg)가 쓴다.
+Chip의 Clock과 Reset Driver, 그리고 같은 Driver를 PC에서 RAM Register로 실행하는 Simulation Library(`clk_sim`)와 Tool이다. Library는 [clockcfg](https://github.com/KOR-DYLAN/clockcfg)가 쓴다.
 
 Driver는 C99와 표준 Header(`stdint.h`, `stdbool.h`, `stddef.h`, `errno.h`)만 사용하며 OS에 의존하지 않는다.
 
@@ -32,7 +32,7 @@ make lib                      # 모든 Chip의 Library: build/lib/dist/lib
 | 경로 | 내용 | Board | PC |
 | --- | --- | :-: | :-: |
 | `include/` | Driver API: `ckc.h`, `rst.h` | O | O |
-| `drivers/ckc/`, `drivers/rst/` | Clock, Reset Driver | O | O |
+| `drivers/ckc/` | Clock, Reset Driver | O | O |
 | `host/` | RAM Register, Tool API(`ckc_tool.h`) | | O |
 | `clk_sim/` | 외부 프로그램용 Shared Library(C ABI, `clk_sim.h`) | | O |
 | `tools/` | `ckc-clkcfg`, `ckc-summary`, `sample` | | O |

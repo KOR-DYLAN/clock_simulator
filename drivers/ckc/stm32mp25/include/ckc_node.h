@@ -23,9 +23,8 @@
  *   - Write access. The RCC takes a write only from a CPU that owns the register (RIF). RCC_BDCR
  *     also needs DBD3P = 1 in PWR_BDCR1; it holds the LSI, the LSE, the rate of the MSI and the RTC
  *     source. The driver reads this register back, and gives -EIO when a write had no effect.
- *   - A common lock. The clock and the reset of a peripheral are in one register, so give the same
- *     lock to ckc_set_lock_ops() and rst_set_lock_ops(). Between CPU1 and CPU2 it has to be a
- *     hardware semaphore, if both change the same registers.
+ *   - A lock that CPU1 and CPU2 share, if both change the same registers: a hardware semaphore in
+ *     ckc_set_lock_ops().
  *   - ckc_set_rate(), ckc_pll_set_config(), ckc_pll_set_sscg() and ckc_set_enable(false) on a PLL
  *     stop its output. Move the clocks that must keep running to another source first, CPU1
  *     included. Only a new fraction of a running PLL in fractional mode needs no stop.

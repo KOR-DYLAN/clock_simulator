@@ -1,17 +1,13 @@
 // SPDX-License-Identifier: BSD-3-Clause
 /* Reset control. */
 
-#include "rst_mmio.h"
 #include "rst_node_reg.h"
-
-/* Read attempts before the wait for a release gives up */
-#define RST_RELEASE_POLL_MAX 1000000U
-
-static const struct rst_lock_ops *rst_active_lock;
+#include "ckc_core.h"
+#include "ckc_mmio.h"
 
 uintptr_t rst_node_get_base(const struct rst_node *node)
 {
-    return rst_mmio_get_base((enum rst_sfr_block_id)node->block_id);
+    return ckc_mmio_get_base((enum ckc_sfr_block_id)node->block_id);
 }
 
 /* A build may leave out a register block: it has no address, and its nodes do not exist. */
@@ -35,35 +31,6 @@ static uint32_t rst_node_get_mask(const struct rst_node *node)
     return (uint32_t)1U << node->bit;
 }
 
-static int rst_wait_release(const struct rst_node *node)
-{
-    uint32_t mask = rst_node_get_mask(node);
-    uint32_t released = node->active_high ? 0U : mask;
-    int ret = -EBUSY;
-    uint32_t i;
-
-    for (i = 0U; i < RST_RELEASE_POLL_MAX; i++) {
-        if ((rst_node_reg_read(node) & mask) == released) {
-            ret = 0;
-            break;
-        }
-    }
-
-    return ret;
-}
-
-/**
- * rst_set_lock_ops() - Register the lock around register changes
- * @ops: Lock functions, which must stay valid, or NULL for no lock
- *
- * Needed when several tasks, interrupts or cores call the driver. Do not change it while the driver
- * is in use.
- */
-void rst_set_lock_ops(const struct rst_lock_ops *ops)
-{
-    rst_active_lock = ops;
-}
-
 static int rst_node_write(const struct rst_node *node, bool assert_reset)
 {
     uint32_t mask = rst_node_get_mask(node);
@@ -71,22 +38,21 @@ static int rst_node_write(const struct rst_node *node, bool assert_reset)
     uint32_t reg;
     int ret;
 
-    if (rst_active_lock != NULL) {
-        rst_active_lock->lock();
-    }
-
+    ckc_lock();
     reg = rst_node_reg_read(node) & ~mask;
     if (assert_reset == node->active_high) {
         reg |= mask;
     }
     /* a slow release does not read back at once */
     ret = rst_node_reg_write(node, reg, wait ? 0U : mask);
+    ckc_unlock();
 
-    if (rst_active_lock != NULL) {
-        rst_active_lock->unlock();
+    if ((ret == 0) && wait) {
+        ret = ckc_mmio_poll32(rst_node_get_base(node) + node->offset, mask,
+                              node->active_high ? 0U : mask);
     }
 
-    return ((ret != 0) || !wait) ? ret : rst_wait_release(node);
+    return ret;
 }
 
 /**

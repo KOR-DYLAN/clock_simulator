@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
-/* STM32MP23/25 register blocks of the clock driver. */
+/* STM32MP23/25 register blocks of the driver. */
 
 #ifndef CKC_SFR_BLOCK_H
 #define CKC_SFR_BLOCK_H

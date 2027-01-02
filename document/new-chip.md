@@ -9,7 +9,7 @@ Build는 Directory를 보고 Chip을 찾으므로 **등록할 곳이 없다**. �
 ```sh
 from=sama7g5    # 작은 Chip. Bus와 Clock이 많은 Chip은 stm32mp25
 new=mychip
-for d in drivers/ckc drivers/rst host tests tools/ckc-summary/examples; do
+for d in drivers/ckc host tests tools/ckc-summary/examples; do
     cp -r $d/$from $d/$new
 done
 make test TARGET=$new
@@ -19,13 +19,13 @@ make test TARGET=$new
 
 `spec/<chip>/`의 `clock.yaml`, `registers.yaml`, `reset.yaml`에 Clock Tree, Register, Reset을 옮긴다. Build에는 쓰이지 않지만 Driver를 검토할 때 기준이 된다. Datasheet가 모호한 곳은 `doubts`에 적는다.
 
-## 3. Clock Driver: `drivers/ckc/<chip>/`
+## 3. Clock: `drivers/ckc/<chip>/`
 
 이 순서로 고친다.
 
 | 순서 | 파일 | 넣을 것 |
 |:-:|---|---|
-| 1 | `include/ckc_sfr_block.h` | Register Block 목록 |
+| 1 | `include/ckc_sfr_block.h` | Register Block 목록 (Reset의 Block 포함) |
 | 2 | `include/ckc_mmio_path.h` | Block의 Base Address |
 | 3 | `mmio/ckc_target_offset.h` | Register Offset |
 | 4 | `include/ckc_node.h` | Node(Clock) 목록 |
@@ -38,19 +38,18 @@ make test TARGET=$new
 
 주파수 탐색, Argument 검사, Lock은 `common/`이 하므로 만들지 않는다. 구조에 맞지 않는 Chip은 [공통 파일을 대신](driver.md#driver-구조)할 수 있다.
 
-## 4. Reset Driver: `drivers/rst/<chip>/`
+## 4. Reset: `drivers/ckc/<chip>/`
 
 | 파일 | 넣을 것 |
 |---|---|
 | `include/rst_node.h` | Reset 목록 |
-| `mmio/rst_sfr_block.h`, `rst_target_mmio.c` | Register Block과 주소 |
 | `node/rst_target_node.c` | Reset마다 Register, Bit, Polarity |
 
 ## 5. PC용 코드: `host/<chip>/`
 
 | 파일 | 넣을 것 |
 |---|---|
-| `ckc_host_target.h`, `rst_host_target.h` | Block의 크기와 이름, Node 종류의 분류 |
+| `ckc_host_target.h` | Block의 크기와 이름, Node 종류의 분류 |
 | `ckc_tool_pll.c` | PLL Field의 이름과 범위, 주파수 Formula, 안정화 시간 |
 | `ckc_sim_model.c` | 쓴 값만 저장하지 않는 Register의 동작 (상태 Bit, 번호로 고르는 Register). 없으면 이 파일과 `CKC_HOST_REGISTER_MODEL` 정의를 뺀다 |
 | `ckc_tool_setup.c` | 원하는 주파수를 만드는 순서 |
@@ -76,7 +75,7 @@ PLL 안정화 시간은 `lock_us`나 `lock_cycles`에 넣는다. 비워 두면 L
 make test TARGET=mychip
 make misra ARGS="mychip"
 make run TARGET=mychip TOOL=ckc-clkcfg ARGS="--node <node>,48MHz"
-grep -rniE "sama7g5|stm32mp" drivers/*/mychip host/mychip tests/mychip    # 복사한 Chip의 흔적: 없어야 함
+grep -rniE "sama7g5|stm32mp" drivers/ckc/mychip host/mychip tests/mychip    # 복사한 Chip의 흔적: 없어야 함
 make lib
 ```
 

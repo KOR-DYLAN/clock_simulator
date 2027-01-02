@@ -3,7 +3,7 @@
 # Build options, included before project().
 
 # The chips are the directories of drivers/ckc/ with a node list, in upper case. The same directory
-# name is used in drivers/rst/, host/, tests/ and tools/ckc-summary/examples/.
+# name is used in host/, tests/ and tools/ckc-summary/examples/.
 file(GLOB _dirs RELATIVE ${CMAKE_CURRENT_LIST_DIR}/drivers/ckc
     ${CMAKE_CURRENT_LIST_DIR}/drivers/ckc/*/include/ckc_node.h)
 set(CLOCK_TARGETS)
