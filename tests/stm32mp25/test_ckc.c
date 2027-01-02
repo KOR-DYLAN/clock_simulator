@@ -217,6 +217,20 @@ static void test_pll_sweep(void)
     }
 }
 
+/* The lowest rate that the driver tells can be set. */
+static void test_pll_min_rate(void)
+{
+    static const enum ckc_node_id plls[] = { CKC_PLL1, CKC_PLL4, CKC_PLL8 };
+    int64_t rate;
+    uint32_t i;
+
+    for (i = 0; i < ARRAY_LEN(plls); i++) {
+        CHECK_EQ(ckc_pll_get_min_rate(plls[i], &rate), 0);
+        CHECK_OK(ckc_set_rate(plls[i], rate, 0));
+        CHECK_EQ(ckc_set_rate(plls[i], rate - 1, 0) != 0, true);
+    }
+}
+
 static void test_pll_ref(void)
 {
     ckc_sim_reset();
@@ -684,6 +698,7 @@ int main(void)
     test_backup_protection();
     test_pll_rates();
     test_pll_sweep();
+    test_pll_min_rate();
     test_pll_ref();
     test_pll_config();
     test_spread();

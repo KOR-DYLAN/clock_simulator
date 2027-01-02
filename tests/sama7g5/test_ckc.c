@@ -234,6 +234,45 @@ static void test_pll_io(void)
 }
 
 /* From every CPU setting to every other: neither FCLK nor MCK0 may exceed its limit on the way. */
+/* The divider of the pin changes only while the spread spectrum stands, which goes on after that. */
+static void test_pll_io_spread(void)
+{
+    union ckc_pll_config before;
+    union ckc_pll_config after;
+
+    start_pll(CKC_AUDIOPLL, 196608000);
+    CHECK_OK(ckc_pll_set_sscg(CKC_AUDIOPLL, 500, 0));
+    CHECK_EQ(ckc_pll_get_config(CKC_AUDIOPLL, &before), 0);
+    CHECK_EQ(before.fracpll.spread_en, true);
+
+    CHECK_OK(ckc_set_rate(CKC_AUDIOPLL_IO, 12288000, 0));
+    CHECK_RATE(CKC_AUDIOPLL_IO, 12288000);
+    CHECK_OK(ckc_set_enable(CKC_AUDIOPLL_IO, false));
+    CHECK_OK(ckc_set_rate(CKC_AUDIOPLL_IO, 49152000, 0));
+
+    CHECK_EQ(ckc_pll_get_config(CKC_AUDIOPLL, &after), 0);
+    CHECK_EQ(after.fracpll.spread_en, true);
+    CHECK_EQ(after.fracpll.spread_step, before.fracpll.spread_step);
+    CHECK_EQ(after.fracpll.spread_nstep, before.fracpll.spread_nstep);
+    CHECK_OK(ckc_pll_set_sscg(CKC_AUDIOPLL, 0, 0));
+}
+
+/* A PLL at its highest rate starts with every crystal. */
+static void test_pll_max_rate(void)
+{
+    int64_t xtal;
+
+    for (xtal = 12000000; xtal <= 50000000; xtal += 12345) {
+        CHECK_OK(ckc_set_rate(CKC_AUDIOPLL, 196608000, 0));
+        CHECK_OK(ckc_set_enable(CKC_AUDIOPLL, false));
+        CHECK_OK(ckc_set_rate(CKC_MAIN_XTAL, xtal, 0));
+        CHECK_OK(ckc_set_rate(CKC_AUDIOPLL, 200000000, 0));
+        CHECK_OK(ckc_set_enable(CKC_AUDIOPLL, true));
+        CHECK_EQ(get_rate(CKC_AUDIOPLL) <= 200000000, true);
+    }
+    CHECK_OK(ckc_set_rate(CKC_MAIN_XTAL, XTAL_RATE, 0));
+}
+
 static void test_cpu(void)
 {
     static const struct {
@@ -299,7 +338,7 @@ static void test_cpu_without_clock(void)
 
     for (i = 0; i < ARRAY_LEN(rates); i++) {
         request.rate = rates[i];
-        CHECK_EQ(ckc_determine_rate(CKC_CPU_CLK, &request, 0), -EPERM);
+        CHECK_EQ(ckc_determine_rate(CKC_CPU_CLK, &request, 0), rates[i] < 0 ? -ERANGE : -EPERM);
         CHECK_EQ(ckc_set_rate(CKC_CPU_CLK, rates[i], 0), rates[i] < 0 ? -ERANGE : -EPERM);
     }
     CHECK_OK(ckc_set_rate(CKC_MAIN_XTAL, XTAL_RATE, 0));
@@ -498,6 +537,8 @@ int main(void)
     test_pll_config();
     test_pll_spread();
     test_pll_io();
+    test_pll_io_spread();
+    test_pll_max_rate();
     test_cpu();
     test_cpu_without_clock();
     test_mck();
