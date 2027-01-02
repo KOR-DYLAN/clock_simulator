@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 /* Resets and clock masks of the modules. */
 
+#include "rst_core.h"
 #include "rst_node_reg.h"
 #include "ckc_core.h"
 #include "ckc_mmio.h"
@@ -91,14 +92,7 @@ static int rst_bit_get(const struct rst_bit *bit, bool *active)
     return ret;
 }
 
-/**
- * rst_set_state() - Assert or deassert the reset of a module
- * @node_id: Reset node
- * @assert_reset: true to assert the reset
- *
- * Return: 0 or a negative error code.
- */
-int rst_set_state(enum rst_node_id node_id, bool assert_reset)
+int rst_node_set_reset(enum rst_node_id node_id, bool assert_reset)
 {
     return rst_bit_set(rst_node_get_reset(node_id), assert_reset);
 }

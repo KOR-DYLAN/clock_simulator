@@ -20,9 +20,18 @@ if (ret) {
 Clock 함수는 `ckc.h`, Reset 함수는 `rst.h`에 있다. Node와 API만 나뉘어 있고 Driver는 하나이므로, Register Block
 목록, Bus View, Lock을 함께 쓴다.
 
-**Reset과 Clock Mask:** `rst.h`의 Node는 Module 하나다. Software Reset은 `rst_set_state()`, Module로 들어가는 Bus
-Clock을 막는 Mask는 `rst_set_clock()`으로 바꾼다. 둘 중 하나만 있는 Module도 있으며, 없는 쪽을 부르면 `-ENOENT`를
-반환한다. 주파수를 바꾸거나 Peripheral Clock을 켜고 끄는 함수는 `ckc.h`에 있다.
+**Reset과 Clock Mask:** `rst.h`의 Node는 Module 하나다. `rst_set_state()`는 Module을 멈춰 Reset에 두거나 동작시킨다.
+이때 그 Module만 쓰는 Clock Mask와, Driver가 아는 Peripheral Clock과 Reset도 Datasheet의 순서대로 함께 바꾼다. 나머지
+Clock은 호출하는 쪽이 `ckc_set_enable()`로 켠다. Port와 주파수는 Module이 Reset에 있을 때 설정한다.
+
+```c
+rst_set_state(node_id, true);      /* Reset에 둔다 */
+ckc_set_rate(clock_id, rate, 0U);
+rst_set_state(node_id, false);     /* Clock을 켜고 Reset을 푼다 */
+```
+
+설정을 유지한 채 Clock만 막으려면 `rst_set_clock()`을 쓴다. Reset이나 Mask 중 하나만 있는 Module도 있으며, 없는 쪽을
+부르면 `-ENOENT`를 반환한다.
 
 **Lock:** 여러 Task, Interrupt 또는 Core에서 Driver를 호출하면 `ckc_set_lock_ops()`로 Lock 함수를 등록한다.
 Reset에도 같은 Lock이 쓰인다.

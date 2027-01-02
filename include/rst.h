@@ -5,10 +5,12 @@
  * A node is a module. It has a reset, a clock mask or both, mostly as the same bit of two
  * registers. The clocks themselves are in ckc.h. Both share the lock of ckc_set_lock_ops().
  *
- * Each function switches one module, and nothing else. When the data sheet asks for an order of
- * several steps, the caller keeps it, or uses the functions of the chip that do so, if it has them.
+ * To take a module into use, set its ports and the rates of its clocks while it is in reset, and
+ * release it with rst_set_state(). That is all for a module whose clocks the driver knows. When the
+ * data sheet asks for more steps, such as for a bus or a PHY, the caller takes them.
  *
- * Functions returning int give 0 on success or one of these codes:
+ * Functions returning int give 0 on success or one of these codes, or one of ckc.h when a clock of
+ * the module could not be switched:
  *
  *   -EINVAL  bad argument, such as a NULL pointer
  *   -ENOENT  no such node, or the node does not have this control
@@ -27,25 +29,27 @@
 #include "rst_node.h"
 
 /*
- * The two controls of a module are separate bits, and neither function changes the other one:
+ * Stop a module and hold it in reset (true), or let it run (false).
  *
- *   state  the software reset. true holds the module in reset: it stops and loses its settings, and
- *          has to be set up again after the release.
- *   clock  the mask between the clock and the module. false stops the clock at this module only: it
- *          stands still but keeps its settings, and goes on when the mask opens.
+ * The function also switches what belongs to the module alone, in the order of the data sheet: its
+ * clock mask, and the clocks and the further resets that the driver knows of it. A clock that it
+ * shares stops with the last module in use. The clocks keep their source and rate. Any other clock
+ * is left to the caller: see ckc_set_enable() of ckc.h.
  *
- * Mind the opposite sense: true stops the module for the state, and lets it run for the clock.
+ * A module in reset loses its settings. false does not reset a module that runs already.
  *
- * A module works when its reset is released, its mask is open and the clock itself runs. The mask
- * does not start, stop or change that clock: ckc_set_enable() and ckc_set_rate() of ckc.h do, for
- * all the modules behind it. Do not access the registers of a module that is in reset or masked.
+ * Do not access the registers of a module that is in reset or whose clock is masked.
  */
-
-/* Software reset: true = in reset, false = released */
 int rst_set_state(enum rst_node_id node_id, bool assert_reset);
 int rst_get_state(enum rst_node_id node_id, bool *asserted);
 
-/* Clock mask: true = the clock reaches the module, false = masked */
+/*
+ * Let the clock through to a module (true), or mask it (false), without a reset.
+ *
+ * Only needed to let a module stand for a while and keep its settings, or for a node that has a
+ * mask but no reset. Mind the opposite sense: here true is the module that runs. The clock itself,
+ * with all the other modules behind it, is not touched.
+ */
 int rst_set_clock(enum rst_node_id node_id, bool enable);
 int rst_get_clock(enum rst_node_id node_id, bool *enable);
 

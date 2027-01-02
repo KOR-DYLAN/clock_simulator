@@ -7,6 +7,7 @@
 #include "rst.h"
 #include "ckc.h"
 #include "ckc_mmio.h"
+#include "rst_core.h"
 #include "rst_node_table.h"
 #include "test.h"
 
@@ -56,7 +57,8 @@ static int get_clock_stop(enum rst_node_id node_id, bool *active)
     return ret;
 }
 
-static const struct control reset_control = { rst_set_state, rst_get_state };
+/* rst_set_state() may take more steps than the change of the bit; see test_states(). */
+static const struct control reset_control = { rst_node_set_reset, rst_get_state };
 static const struct control clock_control = { set_clock_stop, get_clock_stop };
 
 /* Register the lock hooks look at, and what they saw */
@@ -256,6 +258,25 @@ static void test_nodes_independent(void)
     }
 }
 
+/* The public function works for every node with a reset, whatever steps the chip needs for it. */
+static void test_states(void)
+{
+    bool asserted;
+    int step;
+    int ret;
+    int i;
+
+    for (i = 0; i < NUM_RST_NODE; i++) {
+        ret = rst_get_state((enum rst_node_id)i, &asserted);
+        for (step = 0; step < 4; step++) {
+            CHECK_EQ(rst_set_state((enum rst_node_id)i, step < 2), ret);
+            if (!ret) {
+                CHECK_EQ(get_state((enum rst_node_id)i), step < 2);
+            }
+        }
+    }
+}
+
 static void test_bad_arguments(void)
 {
     static const enum rst_node_id bad_ids[] = { RST_INVALID_NODE_ID, NUM_RST_NODE };
@@ -324,8 +345,10 @@ static void test_slow_release(void)
 
 int main(void)
 {
+    ckc_init();
     ckc_set_lock_ops(&watch_ops);
 
+    test_states();
     test_samples();
     test_clock_samples();
     test_nodes_independent();
