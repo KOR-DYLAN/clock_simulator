@@ -53,7 +53,7 @@ def driver_dirs(chip):
     names = ["include", *models.read_text().split()] if models.is_file() else []
     return [*(d for d in sorted((top / chip).rglob("*")) if d.is_dir()),
             *(top / "model" / n for n in names),
-            *(top / "common" / t for t in ("node", "ctrl", "mmio"))]
+            *(top / "common" / t for t in ("core", "composite", "node", "mmio"))]
 
 
 def sources(chip):

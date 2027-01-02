@@ -374,7 +374,7 @@ deviations:
 
   host_use:
     rules: ["8.7"]
-    files: ["drivers/ckc/common/ctrl/ckc_target.c"]
+    files: ["drivers/ckc/common/composite/ckc_target.c"]
     code: 'ckc_ctrl_can_divide'
     reason: "host/ calls it as well, to choose the settings of its tools."
 

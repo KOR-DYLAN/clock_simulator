@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
-/* What <chipset>/ctrl/ckc_target.c implements behind ckc.h; pointers are never NULL. */
+/* What <chipset>/composite/ckc_target.c implements behind ckc.h; pointers are never NULL. */
 
 #ifndef CKC_TARGET_H
 #define CKC_TARGET_H

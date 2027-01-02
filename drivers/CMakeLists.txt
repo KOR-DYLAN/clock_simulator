@@ -30,7 +30,7 @@ endforeach()
 if(CLOCK_MODELS)
     list(APPEND _include_dirs ${CMAKE_CURRENT_SOURCE_DIR}/ckc/model/include)
 endif()
-foreach(_topic node ctrl mmio)
+foreach(_topic core composite node mmio)
     list(APPEND _dirs ${CMAKE_CURRENT_SOURCE_DIR}/ckc/common/${_topic})
 endforeach()
 
